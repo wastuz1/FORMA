@@ -1,11 +1,14 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,11 +26,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -38,10 +45,12 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +73,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +85,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.local.ReminderSettings
+import com.example.data.local.WidgetGlassStyle
 import com.example.data.remote.GoogleAuthManager
 import com.example.data.repository.SyncState
 import com.example.notifications.FormaNotificationHelper
@@ -84,6 +96,10 @@ import com.example.ui.components.KalaCard
 import com.example.ui.theme.KalaMonoMetricStyle
 import com.example.ui.theme.KalaThemeTokens
 import com.example.ui.theme.ThemePreference
+import com.example.widgets.FormaChecklistWidgetReceiver
+import com.example.widgets.FormaFocusWidgetReceiver
+import com.example.widgets.FormaHeatmapWidgetReceiver
+import com.example.widgets.FormaMomentumWidgetReceiver
 import com.google.firebase.auth.FirebaseUser
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -101,6 +117,8 @@ fun DataSyncScreen(
     onSelectTheme: (ThemePreference) -> Unit,
     onUpdateReminderSettings: ((ReminderSettings) -> ReminderSettings) -> Unit,
     onSendTestNotification: () -> Unit,
+    onSelectWidgetGlassStyle: (WidgetGlassStyle) -> Unit,
+    onSelectDefaultFocusHabit: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tokens = KalaThemeTokens.colors
@@ -377,6 +395,240 @@ fun DataSyncScreen(
                 }
             }
 
+            // Home Screen Liquid Glass Widgets Hub
+            item(key = "home_widgets_section") {
+                EditorialSectionHeader(
+                    title = "Widget Layar Utama",
+                    trailingCount = "4 Bentuk",
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                KalaCard {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Widgets,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Gaya Liquid Glass",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Kaca semi-transparan dengan kilau tepi agar wallpaper HP tetap terlihat lembut.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Live 4-preset Liquid Glass swatches
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        WidgetGlassStyle.entries.forEach { style ->
+                            val selected = uiState.widgetGlassStyle == style
+                            val previewFill = when (style) {
+                                WidgetGlassStyle.CLEAR -> Color(0x55FFFFFF)
+                                WidgetGlassStyle.FROST_LIGHT -> Color(0xB8FAF6F0)
+                                WidgetGlassStyle.SMOKED_DARK -> Color(0xA61B1714)
+                                WidgetGlassStyle.WARM_TINT -> Color(0xA8F2DFCF)
+                            }
+                            val previewText = when (style) {
+                                WidgetGlassStyle.FROST_LIGHT, WidgetGlassStyle.WARM_TINT -> Color(0xFF1F1B18)
+                                WidgetGlassStyle.CLEAR, WidgetGlassStyle.SMOKED_DARK -> Color(0xFFFFFFFF)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                                tokens.sageAccent.copy(alpha = 0.45f),
+                                            )
+                                        )
+                                    )
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else tokens.hairlineBorder,
+                                        shape = RoundedCornerShape(14.dp),
+                                    )
+                                    .clickable { onSelectWidgetGlassStyle(style) }
+                                    .padding(6.dp)
+                                    .testTag("widget_glass_${style.key}"),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(previewFill)
+                                        .border(1.dp, Color(0x88FFFFFF), RoundedCornerShape(10.dp))
+                                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = style.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = previewText,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (uiState.activeHabits.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "Kebiasaan untuk Widget Fokus",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(uiState.activeHabits, key = { "focus_pick_${it.id}" }) { habit ->
+                                val isPicked = uiState.defaultFocusHabitId == habit.id ||
+                                    (uiState.defaultFocusHabitId == null && uiState.activeHabits.firstOrNull()?.id == habit.id)
+                                FilterChip(
+                                    selected = isPicked,
+                                    onClick = { onSelectDefaultFocusHabit(habit.id) },
+                                    label = { Text(habit.title, maxLines = 1) },
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    HorizontalDivider(color = tokens.hairlineBorder)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val widgetSpecs = listOf(
+                        Triple(
+                            "Ringkasan Momentum",
+                            "2×2 · Cincin progres, streak, & tombol +",
+                            FormaMomentumWidgetReceiver::class.java,
+                        ),
+                        Triple(
+                            "Checklist Harian",
+                            "4×3 · Centang langsung kebiasaan & to-do",
+                            FormaChecklistWidgetReceiver::class.java,
+                        ),
+                        Triple(
+                            "Heatmap Konsistensi",
+                            "4×2 · Kisi 12 minggu & skor konsistensi",
+                            FormaHeatmapWidgetReceiver::class.java,
+                        ),
+                        Triple(
+                            "Fokus Satu Kebiasaan",
+                            "2×1 · Kapsul ringkas aksi 1-ketuk",
+                            FormaFocusWidgetReceiver::class.java,
+                        ),
+                    )
+
+                    widgetSpecs.forEachIndexed { idx, (title, subtitle, receiverClass) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                            val appWidgetManager = AppWidgetManager.getInstance(context)
+                                            if (appWidgetManager.isRequestPinAppWidgetSupported) {
+                                                val provider = ComponentName(context, receiverClass)
+                                                appWidgetManager.requestPinAppWidget(provider, null, null)
+                                                onShowMessage("Ikuti konfirmasi sistem untuk memasang widget $title.")
+                                            } else {
+                                                onShowMessage("Tahan layar utama → pilih Widget → cari FORMA untuk memasang $title.")
+                                            }
+                                        } else {
+                                            onShowMessage("Tahan layar utama → pilih Widget → cari FORMA untuk memasang $title.")
+                                        }
+                                    }
+                                    .testTag("pin_widget_${idx}"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AddToHomeScreen,
+                                        contentDescription = "Pasang $title",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Text(
+                                        text = "Pasang",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                        }
+                        if (idx < widgetSpecs.lastIndex) {
+                            HorizontalDivider(color = tokens.hairlineBorder.copy(alpha = 0.55f))
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = "Catatan: Android tidak mendukung blur real-time wallpaper pada widget pihak ketiga; gaya kaca menggunakan lapisan transparan bertingkat.",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
             // Local-first summary card
             item(key = "local_storage_card") {
                 KalaCard {
@@ -583,9 +835,12 @@ fun DataSyncScreen(
                 }
             }
 
-            // Editorial Theme Picker
+            // Editorial & iOS Liquid Glass Theme Picker
             item(key = "theme_section") {
-                EditorialSectionHeader(title = "Tampilan Editorial")
+                EditorialSectionHeader(
+                    title = "Tampilan & Gaya UI",
+                    trailingCount = if (uiState.themePreference.isGlass) "Liquid Glass" else "Editorial",
+                )
                 Spacer(modifier = Modifier.height(10.dp))
                 KalaCard {
                     Row(
@@ -599,17 +854,23 @@ fun DataSyncScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = "Palet Kertas & Tinta",
+                            text = "Kertas Editorial",
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
+
+                    val editorialThemes = listOf(
+                        ThemePreference.SYSTEM,
+                        ThemePreference.LIGHT,
+                        ThemePreference.DARK,
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        ThemePreference.entries.forEach { pref ->
+                        editorialThemes.forEach { pref ->
                             val selected = uiState.themePreference == pref
                             Box(
                                 modifier = Modifier
@@ -635,7 +896,99 @@ fun DataSyncScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
                                     else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
                                 )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(color = tokens.hairlineBorder)
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Liquid Glass (Gaya iOS)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Kartu kaca bening reflektif, dock mengambang, dan latar cahaya buram lembut.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    val glassThemes = listOf(
+                        ThemePreference.LIQUID_GLASS_LIGHT,
+                        ThemePreference.LIQUID_GLASS_DARK,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        glassThemes.forEach { pref ->
+                            val selected = uiState.themePreference == pref
+                            val isDarkGlass = pref == ThemePreference.LIQUID_GLASS_DARK
+                            val backdropColors = if (isDarkGlass) {
+                                listOf(Color(0xFF141B29), Color(0xFF3E2422), Color(0xFF162C27))
+                            } else {
+                                listOf(Color(0xFFE7EFFA), Color(0xFFF6DCD4), Color(0xFFD9EDE1))
+                            }
+                            val cardGlassFill = if (isDarkGlass) Color(0x7A1B2230) else Color(0x9CFFFFFF)
+                            val labelColor = if (isDarkGlass) Color(0xFFF6F8FC) else Color(0xFF14171F)
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Brush.linearGradient(backdropColors))
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else tokens.hairlineBorder,
+                                        shape = RoundedCornerShape(16.dp),
+                                    )
+                                    .clickable { onSelectTheme(pref) }
+                                    .padding(8.dp)
+                                    .testTag("theme_option_${pref.key.lowercase()}"),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(cardGlassFill)
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = if (isDarkGlass) 0.22f else 0.55f),
+                                                    Color.Transparent,
+                                                )
+                                            )
+                                        )
+                                        .border(
+                                            1.dp,
+                                            Color.White.copy(alpha = if (isDarkGlass) 0.45f else 0.90f),
+                                            RoundedCornerShape(12.dp),
+                                        )
+                                        .padding(vertical = 10.dp, horizontal = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = pref.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = labelColor,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }

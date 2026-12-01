@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name">FORMA</string>
+    <string name="widget_momentum_label">FORMA · Ringkasan Momentum</string>
+    <string name="widget_momentum_desc">Progres harian, streak aktif, dan pintasan tambah tugas cepat bergaya Liquid Glass.</string>
+    <string name="widget_checklist_label">FORMA · Checklist Harian</string>
+    <string name="widget_checklist_desc">Centang langsung kebiasaan dan to-do hari ini dari layar utama.</string>
+    <string name="widget_heatmap_label">FORMA · Heatmap Konsistensi</string>
+    <string name="widget_heatmap_desc">Peta konsistensi 12 minggu, skor konsistensi, dan rekor sempurna.</string>
+    <string name="widget_focus_label">FORMA · Fokus Kebiasaan</string>
+    <string name="widget_focus_desc">Kapsul ringkas untuk 1 kebiasaan pilihan dengan aksi centang 1-ketuk.</string>
 </resources>

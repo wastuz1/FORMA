@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.ReminderSettings
+import com.example.data.local.WidgetGlassStyle
 import com.example.data.repository.HabitTrackerRepository
 import com.example.data.repository.SyncState
 import com.example.domain.ConsistencyBreakdown
@@ -22,6 +23,7 @@ import com.example.notifications.FormaAlarmScheduler
 import com.example.notifications.FormaNotificationHelper
 import com.example.notifications.ReminderSlot
 import com.example.ui.theme.ThemePreference
+import com.example.widgets.FormaWidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,6 +94,8 @@ data class KalaUiState(
     val totalLogCount: Int = 0,
     val totalTodoCount: Int = 0,
     val reminderSettings: ReminderSettings = ReminderSettings(),
+    val widgetGlassStyle: WidgetGlassStyle = WidgetGlassStyle.CLEAR,
+    val defaultFocusHabitId: String? = null,
 )
 
 class KalaViewModel(
@@ -121,6 +125,8 @@ class KalaViewModel(
         val lastSyncMillis: Long?,
         val dismissedCarryOverDate: String?,
         val reminderSettings: ReminderSettings,
+        val widgetGlassStyle: WidgetGlassStyle,
+        val defaultFocusHabitId: String?,
     )
 
     private val coreInputsFlow = combine(
@@ -141,6 +147,8 @@ class KalaViewModel(
         repository.lastSyncMillis,
         repository.lastDismissedCarryOverDate,
         repository.reminderSettings,
+        repository.widgetGlassStyle,
+        repository.defaultFocusHabitId,
     ) { values ->
         UiControls(
             selectedDate = values[0] as KalaDate,
@@ -151,6 +159,8 @@ class KalaViewModel(
             lastSyncMillis = values[5] as Long?,
             dismissedCarryOverDate = values[6] as String?,
             reminderSettings = values[7] as ReminderSettings,
+            widgetGlassStyle = values[8] as WidgetGlassStyle,
+            defaultFocusHabitId = values[9] as String?,
         )
     }
 
@@ -232,6 +242,8 @@ class KalaViewModel(
             totalLogCount = data.logs.count { it.isCompleted },
             totalTodoCount = data.todos.size,
             reminderSettings = ctrl.reminderSettings,
+            widgetGlassStyle = ctrl.widgetGlassStyle,
+            defaultFocusHabitId = ctrl.defaultFocusHabitId,
         )
     }
         .flowOn(Dispatchers.Default)
@@ -434,6 +446,24 @@ class KalaViewModel(
             } else {
                 _events.tryEmit("Notifikasi tidak dapat ditampilkan pada perangkat ini.")
             }
+        }
+    }
+
+    fun setWidgetGlassStyle(appContext: Context, style: WidgetGlassStyle) {
+        val ctx = appContext.applicationContext
+        viewModelScope.launch {
+            repository.setWidgetGlassStyle(style)
+            FormaWidgetUpdater.refreshAll(ctx)
+            _events.tryEmit("Gaya widget ${style.label} diterapkan.")
+        }
+    }
+
+    fun setDefaultFocusHabitId(appContext: Context, habitId: String?) {
+        val ctx = appContext.applicationContext
+        viewModelScope.launch {
+            repository.setDefaultFocusHabitId(habitId)
+            FormaWidgetUpdater.refreshAll(ctx)
+            _events.tryEmit("Kebiasaan fokus widget diperbarui.")
         }
     }
 }

@@ -10,7 +10,9 @@ import com.example.data.local.KalaDatabase
 import com.example.data.local.ReminderSettings
 import com.example.data.local.UserPreferencesDataStore
 import com.example.data.local.WeeklyReviewEntity
+import com.example.data.local.WidgetGlassStyle
 import com.example.data.remote.FirestoreSyncDataSource
+import com.example.widgets.FormaWidgetUpdater
 import com.example.domain.DailyTodo
 import com.example.domain.Habit
 import com.example.domain.HabitLog
@@ -48,11 +50,13 @@ class HabitTrackerRepository(
     private val dao: KalaDao,
     private val prefs: UserPreferencesDataStore,
     private val remote: FirestoreSyncDataSource,
+    private val appContext: Context? = null,
 ) {
     constructor(context: Context) : this(
         dao = KalaDatabase.getInstance(context).kalaDao(),
         prefs = UserPreferencesDataStore(context),
         remote = FirestoreSyncDataSource(context),
+        appContext = context.applicationContext,
     )
 
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -72,6 +76,8 @@ class HabitTrackerRepository(
     val lastSyncMillis: Flow<Long?> = prefs.lastSyncMillis
     val lastDismissedCarryOverDate: Flow<String?> = prefs.lastDismissedCarryOverDate
     val reminderSettings: Flow<ReminderSettings> = prefs.reminderSettings
+    val widgetGlassStyle: Flow<WidgetGlassStyle> = prefs.widgetGlassStyle
+    val defaultFocusHabitId: Flow<String?> = prefs.defaultFocusHabitId
 
     fun onAuthSessionChanged(uid: String?) {
         if (uid.isNullOrBlank()) {
@@ -221,7 +227,10 @@ class HabitTrackerRepository(
                 toSave.add(local.copy(remoteKnown = true))
             }
         }
-        if (toSave.isNotEmpty()) dao.upsertHabits(toSave)
+        if (toSave.isNotEmpty()) {
+            dao.upsertHabits(toSave)
+            notifyWidgetsChanged()
+        }
     }
 
     private suspend fun mergeRemoteHabitLogs(remoteList: List<HabitLogEntity>) {
@@ -238,7 +247,10 @@ class HabitTrackerRepository(
                 toSave.add(local.copy(remoteKnown = true))
             }
         }
-        if (toSave.isNotEmpty()) dao.upsertHabitLogs(toSave)
+        if (toSave.isNotEmpty()) {
+            dao.upsertHabitLogs(toSave)
+            notifyWidgetsChanged()
+        }
     }
 
     private suspend fun mergeRemoteTodos(remoteList: List<DailyTodoEntity>) {
@@ -255,7 +267,10 @@ class HabitTrackerRepository(
                 toSave.add(local.copy(remoteKnown = true))
             }
         }
-        if (toSave.isNotEmpty()) dao.upsertTodos(toSave)
+        if (toSave.isNotEmpty()) {
+            dao.upsertTodos(toSave)
+            notifyWidgetsChanged()
+        }
     }
 
     private suspend fun mergeRemoteWeeklyReviews(remoteList: List<WeeklyReviewEntity>) {
@@ -290,6 +305,7 @@ class HabitTrackerRepository(
             remoteKnown = existing?.remoteKnown ?: false,
         )
         dao.upsertHabit(entity)
+        notifyWidgetsChanged()
         triggerBackgroundPushIfSignedIn()
     }
 
@@ -302,6 +318,7 @@ class HabitTrackerRepository(
                 pendingSync = true,
             )
         )
+        notifyWidgetsChanged()
         triggerBackgroundPushIfSignedIn()
     }
 
@@ -315,6 +332,7 @@ class HabitTrackerRepository(
                 pendingSync = true,
             )
         )
+        notifyWidgetsChanged()
         triggerBackgroundPushIfSignedIn()
     }
 
@@ -346,6 +364,7 @@ class HabitTrackerRepository(
             remoteKnown = existing?.remoteKnown ?: false,
         )
         dao.upsertHabitLog(entity)
+        notifyWidgetsChanged()
         triggerBackgroundPushIfSignedIn()
     }
 
@@ -386,6 +405,7 @@ class HabitTrackerRepository(
             remoteKnown = false,
         )
         dao.upsertTodo(entity)
+        notifyWidgetsChanged()
         triggerBackgroundPushIfSignedIn()
     }
 
@@ -401,6 +421,7 @@ class HabitTrackerRepository(
                 pendingSync = true,
             )
         )
+        notifyWidgetsChanged()
         triggerBackgroundPushIfSignedIn()
     }
 
@@ -413,6 +434,7 @@ class HabitTrackerRepository(
                 pendingSync = true,
             )
         )
+        notifyWidgetsChanged()
         triggerBackgroundPushIfSignedIn()
     }
 
@@ -427,6 +449,7 @@ class HabitTrackerRepository(
         }
         if (updated.isNotEmpty()) {
             dao.upsertTodos(updated)
+            notifyWidgetsChanged()
             triggerBackgroundPushIfSignedIn()
         }
     }
@@ -441,6 +464,7 @@ class HabitTrackerRepository(
                 pendingSync = true,
             )
         )
+        notifyWidgetsChanged()
         triggerBackgroundPushIfSignedIn()
     }
 
@@ -486,6 +510,7 @@ class HabitTrackerRepository(
         }
         if (entities.isNotEmpty()) {
             dao.upsertHabits(entities)
+            notifyWidgetsChanged()
             triggerBackgroundPushIfSignedIn()
         }
     }
@@ -501,6 +526,20 @@ class HabitTrackerRepository(
 
     suspend fun dismissNotificationBanner() {
         prefs.updateReminderSettings { it.copy(permissionBannerDismissed = true) }
+    }
+
+    suspend fun setWidgetGlassStyle(style: WidgetGlassStyle) {
+        prefs.setWidgetGlassStyle(style)
+        notifyWidgetsChanged()
+    }
+
+    suspend fun setDefaultFocusHabitId(habitId: String?) {
+        prefs.setDefaultFocusHabitId(habitId)
+        notifyWidgetsChanged()
+    }
+
+    private fun notifyWidgetsChanged() {
+        appContext?.let { FormaWidgetUpdater.refreshAllAsync(it) }
     }
 
     private fun triggerBackgroundPushIfSignedIn() {

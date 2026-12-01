@@ -1,0 +1,4 @@
+<resources>
+    <dimen name="forma_widget_radius">24dp</dimen>
+    <dimen name="forma_widget_inner_radius">16dp</dimen>
+</resources>

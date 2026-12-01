@@ -103,18 +103,39 @@ fun KalaCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val tokens = KalaThemeTokens.colors
     val shape = MaterialTheme.shapes.medium
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier),
-        shape = shape,
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Column(modifier = Modifier.padding(contentPadding), content = content)
+    if (tokens.isLiquidGlass) {
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier),
+            shape = shape,
+            color = Color.Transparent,
+            tonalElevation = 0.dp,
+            shadowElevation = if (tokens.isDark) 6.dp else 3.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlassChrome(shape = shape, baseColor = containerColor)
+                    .padding(contentPadding),
+                content = content,
+            )
+        }
+    } else {
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier),
+            shape = shape,
+            color = containerColor,
+            border = BorderStroke(1.dp, borderColor),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Column(modifier = Modifier.padding(contentPadding), content = content)
+        }
     }
 }
 
@@ -288,14 +309,24 @@ fun WeekStripCalendar(
                 else -> MaterialTheme.colorScheme.onSurface
             }
 
+            val tileShape = RoundedCornerShape(if (tokens.isLiquidGlass) 18.dp else 14.dp)
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(bgColor)
-                    .border(1.dp, borderColor, RoundedCornerShape(14.dp))
-                    .clickable { onSelectDate(item.date) }
+                    .then(
+                        if (tokens.isLiquidGlass && !isSelected) {
+                            Modifier
+                                .liquidGlassChrome(shape = tileShape, baseColor = bgColor, borderWidthDp = 1.0f)
+                                .clickable { onSelectDate(item.date) }
+                        } else {
+                            Modifier
+                                .clip(tileShape)
+                                .background(bgColor)
+                                .border(1.dp, borderColor, tileShape)
+                                .clickable { onSelectDate(item.date) }
+                        }
+                    )
                     .padding(vertical = 8.dp)
                     .testTag("week_strip_day_${item.date.toIsoString()}"),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -377,7 +408,11 @@ fun SyncStatusPill(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(bg)
-            .border(1.dp, tokens.hairlineBorder, RoundedCornerShape(50))
+            .border(
+                1.dp,
+                if (tokens.isLiquidGlass) tokens.glassRimTop else tokens.hairlineBorder,
+                RoundedCornerShape(50),
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag("sync_status_pill"),

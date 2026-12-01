@@ -54,6 +54,26 @@ val OchreDarkOnContainer = Color(0xFFFEE4B8)
 val CrimsonDark = Color(0xFFE66D6D)
 val CrimsonDarkContainer = Color(0xFF4C1F1F)
 
+// iOS-style Liquid Glass Light Palette
+val GlassLightBg = Color(0xFFEBF0F7)
+val GlassLightSurface = Color(0x96FFFFFF)
+val GlassLightRecessed = Color(0x66FFFFFF)
+val GlassLightRecessedStrong = Color(0x8CDCE3EE)
+val GlassLightBorder = Color(0xCCFFFFFF)
+val GlassLightInk = Color(0xFF14171F)
+val GlassLightInkSecondary = Color(0xFF4C5364)
+val GlassLightInkMuted = Color(0xFF767F92)
+
+// iOS-style Liquid Glass Dark Palette
+val GlassDarkBg = Color(0xFF0C1018)
+val GlassDarkSurface = Color(0x7A1B2230)
+val GlassDarkRecessed = Color(0x24FFFFFF)
+val GlassDarkRecessedStrong = Color(0x3BFFFFFF)
+val GlassDarkBorder = Color(0x52FFFFFF)
+val GlassDarkInk = Color(0xFFF6F8FC)
+val GlassDarkInkSecondary = Color(0xFFBCC4D4)
+val GlassDarkInkMuted = Color(0xFF8A94A8)
+
 @Immutable
 data class KalaColors(
     val hairlineBorder: Color,
@@ -72,6 +92,12 @@ data class KalaColors(
     val heatmapLevel3: Color,
     val heatmapLevel4: Color,
     val isDark: Boolean,
+    val isLiquidGlass: Boolean = false,
+    val glassSpecularTop: Color = Color.Transparent,
+    val glassSpecularBottom: Color = Color.Transparent,
+    val glassRimTop: Color = Color.Transparent,
+    val glassRimBottom: Color = Color.Transparent,
+    val glassPillActive: Color = Color.Transparent,
 )
 
 val LightKalaColors = KalaColors(
@@ -110,6 +136,56 @@ val DarkKalaColors = KalaColors(
     heatmapLevel3 = Color(0xFFC9664C),
     heatmapLevel4 = Color(0xFFE78E75),
     isDark = true,
+)
+
+val LiquidGlassLightKalaColors = KalaColors(
+    hairlineBorder = GlassLightBorder,
+    recessedSurface = GlassLightRecessed,
+    recessedSurfaceStrong = GlassLightRecessedStrong,
+    inkMuted = GlassLightInkMuted,
+    sageAccent = Color(0xFF3B7A54),
+    sageContainer = Color(0x9ED8EFE0),
+    sageOnContainer = Color(0xFF183825),
+    ochreAccent = Color(0xFFC4821E),
+    ochreContainer = Color(0xA6FDEBCB),
+    ochreOnContainer = Color(0xFF523406),
+    heatmapLevel0 = Color(0x52FFFFFF),
+    heatmapLevel1 = Color(0x7AEF8A6E),
+    heatmapLevel2 = Color(0xB3DF6A4B),
+    heatmapLevel3 = Color(0xCC3B7A54),
+    heatmapLevel4 = Color(0xFF2B6141),
+    isDark = false,
+    isLiquidGlass = true,
+    glassSpecularTop = Color(0x99FFFFFF),
+    glassSpecularBottom = Color(0x1CFFFFFF),
+    glassRimTop = Color(0xF2FFFFFF),
+    glassRimBottom = Color(0x52FFFFFF),
+    glassPillActive = Color(0xD9FFFFFF),
+)
+
+val LiquidGlassDarkKalaColors = KalaColors(
+    hairlineBorder = GlassDarkBorder,
+    recessedSurface = GlassDarkRecessed,
+    recessedSurfaceStrong = GlassDarkRecessedStrong,
+    inkMuted = GlassDarkInkMuted,
+    sageAccent = Color(0xFF72C48D),
+    sageContainer = Color(0x4D3D8A5A),
+    sageOnContainer = Color(0xFFD6F5E0),
+    ochreAccent = Color(0xFFF2BA59),
+    ochreContainer = Color(0x4DC88A2B),
+    ochreOnContainer = Color(0xFFFFEAC2),
+    heatmapLevel0 = Color(0x26FFFFFF),
+    heatmapLevel1 = Color(0x66EB7D5F),
+    heatmapLevel2 = Color(0x9EEB7D5F),
+    heatmapLevel3 = Color(0xCC72C48D),
+    heatmapLevel4 = Color(0xFF72C48D),
+    isDark = true,
+    isLiquidGlass = true,
+    glassSpecularTop = Color(0x3BFFFFFF),
+    glassSpecularBottom = Color(0x0AFFFFFF),
+    glassRimTop = Color(0x8CFFFFFF),
+    glassRimBottom = Color(0x24FFFFFF),
+    glassPillActive = Color(0x36FFFFFF),
 )
 
 enum class HabitAccent(val key: String, val label: String, val lightColor: Color, val darkColor: Color) {

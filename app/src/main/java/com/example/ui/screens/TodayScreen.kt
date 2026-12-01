@@ -99,6 +99,7 @@ import com.example.ui.components.KalaCard
 import com.example.ui.components.StreakBadge
 import com.example.ui.components.SyncStatusPill
 import com.example.ui.components.WeekStripCalendar
+import com.example.ui.components.liquidGlassChrome
 import com.example.ui.theme.HabitAccent
 import com.example.ui.theme.KalaMonoMetricStyle
 import com.example.ui.theme.KalaThemeTokens
@@ -836,21 +837,38 @@ private fun TodoRowCard(
 ) {
     val tokens = KalaThemeTokens.colors
     val isHigh = todo.priority == TodoPriority.HIGH
+    val todoShape = MaterialTheme.shapes.small
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("todo_card_${todo.id}"),
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isHigh && !todo.isCompleted) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            else tokens.hairlineBorder,
-        ),
+        shape = todoShape,
+        color = if (tokens.isLiquidGlass) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surface,
+        border = if (tokens.isLiquidGlass) {
+            null
+        } else {
+            BorderStroke(
+                width = 1.dp,
+                color = if (isHigh && !todo.isCompleted) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                else tokens.hairlineBorder,
+            )
+        },
+        shadowElevation = if (tokens.isLiquidGlass) 2.dp else 0.dp,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (tokens.isLiquidGlass) {
+                        Modifier.liquidGlassChrome(
+                            shape = todoShape,
+                            baseColor = MaterialTheme.colorScheme.surface,
+                            borderWidthDp = 1.0f,
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),

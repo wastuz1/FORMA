@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Frosted light translucent glass -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#A8FAF6F0" />
+            <corners android:radius="@dimen/forma_widget_radius" />
+        </shape>
+    </item>
+    <!-- Specular frosted gloss -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:startColor="#55FFFFFF"
+                android:centerColor="#18FFFFFF"
+                android:endColor="#35FFFFFF"
+                android:type="linear" />
+            <corners android:radius="@dimen/forma_widget_radius" />
+        </shape>
+    </item>
+    <!-- Luminous edge rim -->
+    <item>
+        <shape android:shape="rectangle">
+            <stroke
+                android:width="1.2dp"
+                android:color="#B3FFFFFF" />
+            <corners android:radius="@dimen/forma_widget_radius" />
+        </shape>
+    </item>
+</layer-list>

@@ -44,6 +44,63 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <activity
+            android:name=".widgets.FormaFocusConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Forma">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".widgets.FormaMomentumWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_momentum_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/forma_momentum_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.FormaChecklistWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_checklist_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/forma_checklist_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.FormaHeatmapWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_heatmap_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/forma_heatmap_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widgets.FormaFocusWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_focus_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/forma_focus_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

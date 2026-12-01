@@ -11,7 +11,24 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.ui.theme.ThemePreference
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+
+enum class WidgetGlassStyle(
+    val key: String,
+    val label: String,
+    val subtitle: String,
+) {
+    CLEAR("clear", "Bening", "Transparan lembut agar wallpaper terlihat"),
+    FROST_LIGHT("frost_light", "Frost Terang", "Kaca susu cerah dengan tinta gelap"),
+    SMOKED_DARK("smoked_dark", "Kaca Gelap", "Kaca asap untuk wallpaper cerah"),
+    WARM_TINT("warm_tint", "Kaca Hangat", "Sentuhan krem & terakota khas FORMA");
+
+    companion object {
+        fun fromKey(key: String?): WidgetGlassStyle =
+            entries.firstOrNull { it.key == key } ?: CLEAR
+    }
+}
 
 private val Context.kalaPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(name = "kala_prefs")
 
@@ -46,6 +63,10 @@ class UserPreferencesDataStore(context: Context) {
         val REMINDER_NIGHT_RECAP_ENABLED = booleanPreferencesKey("reminder_night_recap_enabled")
         val REMINDER_NIGHT_RECAP_MINUTES = intPreferencesKey("reminder_night_recap_minutes")
         val NOTIF_BANNER_DISMISSED = booleanPreferencesKey("notif_banner_dismissed")
+        val WIDGET_GLASS_STYLE = stringPreferencesKey("widget_glass_style")
+        val WIDGET_DEFAULT_FOCUS_HABIT_ID = stringPreferencesKey("widget_default_focus_habit_id")
+
+        fun focusHabitKey(appWidgetId: Int) = stringPreferencesKey("widget_focus_habit_$appWidgetId")
     }
 
     val themePreference: Flow<ThemePreference> = dataStore.data.map { prefs ->
@@ -73,6 +94,14 @@ class UserPreferencesDataStore(context: Context) {
             nightRecapMinutes = prefs[Keys.REMINDER_NIGHT_RECAP_MINUTES] ?: (21 * 60),
             permissionBannerDismissed = prefs[Keys.NOTIF_BANNER_DISMISSED] ?: false,
         )
+    }
+
+    val widgetGlassStyle: Flow<WidgetGlassStyle> = dataStore.data.map { prefs ->
+        WidgetGlassStyle.fromKey(prefs[Keys.WIDGET_GLASS_STYLE])
+    }
+
+    val defaultFocusHabitId: Flow<String?> = dataStore.data.map { prefs ->
+        prefs[Keys.WIDGET_DEFAULT_FOCUS_HABIT_ID]
     }
 
     suspend fun setThemePreference(preference: ThemePreference) {
@@ -118,6 +147,40 @@ class UserPreferencesDataStore(context: Context) {
             prefs[Keys.REMINDER_NIGHT_RECAP_ENABLED] = updated.nightRecapEnabled
             prefs[Keys.REMINDER_NIGHT_RECAP_MINUTES] = updated.nightRecapMinutes.coerceIn(0, 1439)
             prefs[Keys.NOTIF_BANNER_DISMISSED] = updated.permissionBannerDismissed
+        }
+    }
+
+    suspend fun setWidgetGlassStyle(style: WidgetGlassStyle) {
+        dataStore.edit { prefs ->
+            prefs[Keys.WIDGET_GLASS_STYLE] = style.key
+        }
+    }
+
+    suspend fun setDefaultFocusHabitId(habitId: String?) {
+        dataStore.edit { prefs ->
+            if (habitId.isNullOrBlank()) {
+                prefs.remove(Keys.WIDGET_DEFAULT_FOCUS_HABIT_ID)
+            } else {
+                prefs[Keys.WIDGET_DEFAULT_FOCUS_HABIT_ID] = habitId
+            }
+        }
+    }
+
+    suspend fun setFocusHabitForWidget(appWidgetId: Int, habitId: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.focusHabitKey(appWidgetId)] = habitId
+            prefs[Keys.WIDGET_DEFAULT_FOCUS_HABIT_ID] = habitId
+        }
+    }
+
+    suspend fun getFocusHabitForWidget(appWidgetId: Int): String? {
+        val prefs = dataStore.data.first()
+        return prefs[Keys.focusHabitKey(appWidgetId)] ?: prefs[Keys.WIDGET_DEFAULT_FOCUS_HABIT_ID]
+    }
+
+    suspend fun removeFocusHabitForWidget(appWidgetId: Int) {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.focusHabitKey(appWidgetId))
         }
     }
 }

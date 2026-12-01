@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Warm terracotta-cream glass tint -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:startColor="#99F7EBE1"
+                android:endColor="#8CEBD6C6"
+                android:type="linear" />
+            <corners android:radius="@dimen/forma_widget_radius" />
+        </shape>
+    </item>
+    <!-- Specular sheen -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#48FFFFFF"
+                android:endColor="#0AFFFFFF"
+                android:type="linear" />
+            <corners android:radius="@dimen/forma_widget_radius" />
+        </shape>
+    </item>
+    <!-- Luminous edge rim -->
+    <item>
+        <shape android:shape="rectangle">
+            <stroke
+                android:width="1.2dp"
+                android:color="#9EC2593F" />
+            <corners android:radius="@dimen/forma_widget_radius" />
+        </shape>
+    </item>
+</layer-list>
