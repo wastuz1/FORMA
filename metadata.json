@@ -1,6 +1,6 @@
 {
-  "name": "Kala",
-  "description": "Pelacak kebiasaan, daftar tugas harian, dan analitik konsistensi editorial hangat dengan penyimpanan luring dan sinkronisasi Google opsional.",
+  "name": "FORMA",
+  "description": "FORMA: Pelacak kebiasaan, daftar tugas harian, analitik konsistensi editorial hangat, dan pengingat rutin cerdas.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

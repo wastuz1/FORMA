@@ -1,7 +1,9 @@
 package com.example.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.ReminderSettings
 import com.example.data.repository.HabitTrackerRepository
 import com.example.data.repository.SyncState
 import com.example.domain.ConsistencyBreakdown
@@ -16,6 +18,9 @@ import com.example.domain.StreakEngine
 import com.example.domain.TodoPriority
 import com.example.domain.WeeklyReview
 import com.example.domain.WeeklyReviewSummary
+import com.example.notifications.FormaAlarmScheduler
+import com.example.notifications.FormaNotificationHelper
+import com.example.notifications.ReminderSlot
 import com.example.ui.theme.ThemePreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -25,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -85,6 +91,7 @@ data class KalaUiState(
     val lastSyncMillis: Long? = null,
     val totalLogCount: Int = 0,
     val totalTodoCount: Int = 0,
+    val reminderSettings: ReminderSettings = ReminderSettings(),
 )
 
 class KalaViewModel(
@@ -113,6 +120,7 @@ class KalaViewModel(
         val syncState: SyncState,
         val lastSyncMillis: Long?,
         val dismissedCarryOverDate: String?,
+        val reminderSettings: ReminderSettings,
     )
 
     private val coreInputsFlow = combine(
@@ -132,6 +140,7 @@ class KalaViewModel(
         repository.syncState,
         repository.lastSyncMillis,
         repository.lastDismissedCarryOverDate,
+        repository.reminderSettings,
     ) { values ->
         UiControls(
             selectedDate = values[0] as KalaDate,
@@ -141,6 +150,7 @@ class KalaViewModel(
             syncState = values[4] as SyncState,
             lastSyncMillis = values[5] as Long?,
             dismissedCarryOverDate = values[6] as String?,
+            reminderSettings = values[7] as ReminderSettings,
         )
     }
 
@@ -221,6 +231,7 @@ class KalaViewModel(
             lastSyncMillis = ctrl.lastSyncMillis,
             totalLogCount = data.logs.count { it.isCompleted },
             totalTodoCount = data.todos.size,
+            reminderSettings = ctrl.reminderSettings,
         )
     }
         .flowOn(Dispatchers.Default)
@@ -372,6 +383,56 @@ class KalaViewModel(
                 _events.tryEmit("Data tersinkronisasi dengan Google.")
             } else {
                 _events.tryEmit(result.exceptionOrNull()?.localizedMessage ?: "Gagal menyinkronkan data.")
+            }
+        }
+    }
+
+    fun updateReminderSettings(
+        appContext: Context,
+        transform: (ReminderSettings) -> ReminderSettings,
+    ) {
+        val ctx = appContext.applicationContext
+        viewModelScope.launch {
+            repository.updateReminderSettings(transform)
+            val updated = repository.reminderSettings.first()
+            FormaNotificationHelper.ensureChannel(ctx)
+            FormaAlarmScheduler.rescheduleAll(ctx, updated)
+            ReminderSlot.entries.forEach { slot ->
+                if (!slot.isEnabled(updated)) {
+                    FormaNotificationHelper.cancelSlotNotification(ctx, slot)
+                }
+            }
+        }
+    }
+
+    fun rescheduleReminders(appContext: Context) {
+        val ctx = appContext.applicationContext
+        FormaNotificationHelper.ensureChannel(ctx)
+        FormaAlarmScheduler.rescheduleAll(ctx, uiState.value.reminderSettings)
+    }
+
+    fun dismissNotificationBanner() {
+        viewModelScope.launch {
+            repository.dismissNotificationBanner()
+        }
+    }
+
+    fun sendTestNotification(appContext: Context) {
+        val ctx = appContext.applicationContext
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!FormaNotificationHelper.hasNotificationPermission(ctx)) {
+                _events.tryEmit("Aktifkan izin notifikasi sistem terlebih dahulu.")
+                return@launch
+            }
+            val posted = FormaNotificationHelper.evaluateAndPostNotification(
+                context = ctx,
+                slot = ReminderSlot.NIGHT_RECAP,
+                forcePreviewIfEmpty = true,
+            )
+            if (posted) {
+                _events.tryEmit("Notifikasi uji coba dikirim ke panel notifikasi.")
+            } else {
+                _events.tryEmit("Notifikasi tidak dapat ditampilkan pada perangkat ini.")
             }
         }
     }

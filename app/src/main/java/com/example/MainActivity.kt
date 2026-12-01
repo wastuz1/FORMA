@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.repository.HabitTrackerRepository
+import com.example.notifications.FormaNotificationHelper
 import com.example.ui.KalaApp
 import com.example.ui.KalaViewModel
 
@@ -16,6 +17,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        FormaNotificationHelper.ensureChannel(this)
         setContent {
             val viewModel: KalaViewModel = viewModel(
                 factory = viewModelFactory {

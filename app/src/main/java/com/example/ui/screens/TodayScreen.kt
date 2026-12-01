@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -36,6 +40,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.ScheduleSend
 import androidx.compose.material.icons.rounded.Spa
@@ -56,6 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,8 +71,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
@@ -78,6 +88,7 @@ import com.example.domain.Habit
 import com.example.domain.HabitTemplates
 import com.example.domain.TimeOfDay
 import com.example.domain.TodoPriority
+import com.example.notifications.FormaNotificationHelper
 import com.example.ui.HabitFilter
 import com.example.ui.HabitWithLog
 import com.example.ui.KalaUiState
@@ -110,12 +121,40 @@ fun TodayScreen(
     onCarryOverYesterdayTodos: () -> Unit,
     onDismissCarryOver: () -> Unit,
     onOpenSyncTab: () -> Unit,
+    onDismissNotificationBanner: () -> Unit,
+    onNotificationPermissionGranted: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tokens = KalaThemeTokens.colors
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val haptics = LocalHapticFeedback.current
     var newTodoTitle by remember { mutableStateOf("") }
     var newTodoPriority by remember { mutableStateOf(TodoPriority.NORMAL) }
+    var hasNotifPermission by remember {
+        mutableStateOf(FormaNotificationHelper.hasNotificationPermission(context))
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotifPermission = FormaNotificationHelper.hasNotificationPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasNotifPermission = granted && FormaNotificationHelper.hasNotificationPermission(context)
+        if (hasNotifPermission) {
+            onNotificationPermissionGranted()
+        }
+    }
 
     val filteredHabits = remember(uiState.scheduledHabitsForSelectedDate, uiState.todayFilter) {
         when (uiState.todayFilter) {
@@ -157,8 +196,8 @@ fun TodayScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = if (uiState.selectedDate == uiState.today) "JURNAL HARI INI"
-                            else uiState.selectedDate.year.toString(),
+                            text = if (uiState.selectedDate == uiState.today) "FORMA · JURNAL HARI INI"
+                            else "FORMA · ${uiState.selectedDate.year}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -314,6 +353,76 @@ fun TodayScreen(
                             }
                             TextButton(onClick = onDismissCarryOver) {
                                 Text("Abaikan", color = tokens.ochreOnContainer)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Notification Permission Prompt Banner (Android 13+)
+            if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                uiState.selectedDate == uiState.today &&
+                !hasNotifPermission &&
+                !uiState.reminderSettings.permissionBannerDismissed &&
+                uiState.reminderSettings.masterEnabled
+            ) {
+                item(key = "notification_permission_banner") {
+                    KalaCard(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        contentPadding = 14.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Text(
+                                    text = "Aktifkan Pengingat FORMA",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Terima ringkasan jam rutin & rekap malam dengan tombol Tandai Selesai jika ada agenda terlewat.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                },
+                                modifier = Modifier.testTag("allow_notifications_banner_button"),
+                            ) {
+                                Text("Izinkan")
+                            }
+                            TextButton(
+                                onClick = onDismissNotificationBanner,
+                                modifier = Modifier.testTag("dismiss_notifications_banner_button"),
+                            ) {
+                                Text("Nanti")
                             }
                         }
                     }

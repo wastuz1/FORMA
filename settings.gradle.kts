@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Kala"
+rootProject.name = "FORMA"
 
 include(":app")

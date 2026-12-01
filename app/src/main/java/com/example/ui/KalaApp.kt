@@ -11,15 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
@@ -53,6 +53,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.remote.GoogleAuthManager
 import com.example.domain.Habit
 import com.example.domain.HabitTemplates
+import com.example.notifications.FormaAlarmScheduler
+import com.example.notifications.FormaNotificationHelper
 import com.example.ui.screens.DataSyncScreen
 import com.example.ui.screens.HabitDetailSheet
 import com.example.ui.screens.HabitEditorSheet
@@ -75,7 +77,7 @@ enum class KalaTab(
     TODAY("today", "Hari Ini", Icons.Rounded.Today, Icons.Outlined.Today),
     INSIGHTS("insights", "Wawasan", Icons.Rounded.Insights, Icons.Outlined.Insights),
     HABITS("habits", "Kebiasaan", Icons.Rounded.GridView, Icons.Outlined.GridView),
-    DATA("data", "Data", Icons.Rounded.CloudSync, Icons.Outlined.CloudSync),
+    DATA("data", "Setelan", Icons.Rounded.Tune, Icons.Outlined.Tune),
 }
 
 @Composable
@@ -122,6 +124,13 @@ fun KalaApp(
     LaunchedEffect(Unit) {
         viewModel.events.collect { msg ->
             snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    LaunchedEffect(uiState.isLoaded, uiState.reminderSettings) {
+        if (uiState.isLoaded) {
+            FormaNotificationHelper.ensureChannel(context.applicationContext)
+            FormaAlarmScheduler.rescheduleAll(context.applicationContext, uiState.reminderSettings)
         }
     }
 
@@ -252,6 +261,8 @@ fun KalaApp(
                             onCarryOverYesterdayTodos = viewModel::carryOverYesterdayTodos,
                             onDismissCarryOver = viewModel::dismissCarryOverBanner,
                             onOpenSyncTab = { currentTab = KalaTab.DATA },
+                            onDismissNotificationBanner = viewModel::dismissNotificationBanner,
+                            onNotificationPermissionGranted = { viewModel.rescheduleReminders(context) },
                         )
 
                         KalaTab.INSIGHTS -> InsightsScreen(
@@ -288,6 +299,12 @@ fun KalaApp(
                             },
                             onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                             onSelectTheme = viewModel::setThemePreference,
+                            onUpdateReminderSettings = { transform ->
+                                viewModel.updateReminderSettings(context, transform)
+                            },
+                            onSendTestNotification = {
+                                viewModel.sendTestNotification(context)
+                            },
                         )
                     }
                 }

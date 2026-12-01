@@ -7,6 +7,7 @@ import com.example.data.local.HabitEntity
 import com.example.data.local.HabitLogEntity
 import com.example.data.local.KalaDao
 import com.example.data.local.KalaDatabase
+import com.example.data.local.ReminderSettings
 import com.example.data.local.UserPreferencesDataStore
 import com.example.data.local.WeeklyReviewEntity
 import com.example.data.remote.FirestoreSyncDataSource
@@ -70,6 +71,7 @@ class HabitTrackerRepository(
     val themePreference: Flow<ThemePreference> = prefs.themePreference
     val lastSyncMillis: Flow<Long?> = prefs.lastSyncMillis
     val lastDismissedCarryOverDate: Flow<String?> = prefs.lastDismissedCarryOverDate
+    val reminderSettings: Flow<ReminderSettings> = prefs.reminderSettings
 
     fun onAuthSessionChanged(uid: String?) {
         if (uid.isNullOrBlank()) {
@@ -492,6 +494,14 @@ class HabitTrackerRepository(
 
     suspend fun dismissCarryOverBanner(dateKey: String = KalaDate.today().toIsoString()) =
         prefs.dismissCarryOverBannerForDate(dateKey)
+
+    suspend fun updateReminderSettings(transform: (ReminderSettings) -> ReminderSettings) {
+        prefs.updateReminderSettings(transform)
+    }
+
+    suspend fun dismissNotificationBanner() {
+        prefs.updateReminderSettings { it.copy(permissionBannerDismissed = true) }
+    }
 
     private fun triggerBackgroundPushIfSignedIn() {
         val uid = Firebase.auth.currentUser?.uid ?: return
