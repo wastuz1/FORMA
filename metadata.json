@@ -1,0 +1,6 @@
+{
+  "name": "Kala",
+  "description": "Pelacak kebiasaan, daftar tugas harian, dan analitik konsistensi editorial hangat dengan penyimpanan luring dan sinkronisasi Google opsional.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

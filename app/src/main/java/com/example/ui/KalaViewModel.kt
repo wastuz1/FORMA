@@ -1,0 +1,378 @@
+package com.example.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.repository.HabitTrackerRepository
+import com.example.data.repository.SyncState
+import com.example.domain.ConsistencyBreakdown
+import com.example.domain.DailyTodo
+import com.example.domain.Habit
+import com.example.domain.HabitLog
+import com.example.domain.HabitStreakInfo
+import com.example.domain.HabitTemplate
+import com.example.domain.HeatmapDay
+import com.example.domain.KalaDate
+import com.example.domain.StreakEngine
+import com.example.domain.TodoPriority
+import com.example.domain.WeeklyReview
+import com.example.domain.WeeklyReviewSummary
+import com.example.ui.theme.ThemePreference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+enum class HabitFilter(val label: String) {
+    ALL("Semua"),
+    REMAINING("Belum"),
+    COMPLETED("Selesai"),
+}
+
+data class HabitWithLog(
+    val habit: Habit,
+    val log: HabitLog?,
+    val streak: HabitStreakInfo,
+) {
+    val progressValue: Int get() = log?.progressValue ?: 0
+    val isCompleted: Boolean get() = log?.isCompleted ?: false
+}
+
+data class DayStripItem(
+    val date: KalaDate,
+    val completedCount: Int,
+    val scheduledCount: Int,
+) {
+    val ratio: Float
+        get() = if (scheduledCount == 0) 0f else (completedCount.toFloat() / scheduledCount).coerceIn(0f, 1f)
+}
+
+data class KalaUiState(
+    val isLoaded: Boolean = false,
+    val today: KalaDate = KalaDate.today(),
+    val selectedDate: KalaDate = KalaDate.today(),
+    val weekDays: List<DayStripItem> = emptyList(),
+    val activeHabits: List<Habit> = emptyList(),
+    val archivedHabits: List<Habit> = emptyList(),
+    val scheduledHabitsForSelectedDate: List<HabitWithLog> = emptyList(),
+    val todosForSelectedDate: List<DailyTodo> = emptyList(),
+    val unfinishedYesterdayTodos: List<DailyTodo> = emptyList(),
+    val habitStreaks: Map<String, HabitStreakInfo> = emptyMap(),
+    val logsByHabitAndDate: Map<String, HabitLog> = emptyMap(),
+    val consistencyBreakdown: ConsistencyBreakdown = ConsistencyBreakdown(0, 0, 0, 0, 0, 0, 0),
+    val heatmapDays: List<HeatmapDay> = emptyList(),
+    val weeklyReviewSummary: WeeklyReviewSummary = WeeklyReviewSummary(
+        weekStart = KalaDate.today().startOfWeek(),
+        weekKey = KalaDate.today().isoWeekKey(),
+        dailyBars = emptyList(),
+        weeklyCompletionPercent = 0,
+        previousWeekDeltaPercent = 0,
+        totalHabitsCompleted = 0,
+        totalTodosCompleted = 0,
+        strongestHabit = null,
+        needsAttentionHabit = null,
+    ),
+    val activeWeeklyReview: WeeklyReview? = null,
+    val todayFilter: HabitFilter = HabitFilter.ALL,
+    val themePreference: ThemePreference = ThemePreference.SYSTEM,
+    val syncState: SyncState = SyncState.LocalOnly,
+    val lastSyncMillis: Long? = null,
+    val totalLogCount: Int = 0,
+    val totalTodoCount: Int = 0,
+)
+
+class KalaViewModel(
+    private val repository: HabitTrackerRepository,
+) : ViewModel() {
+
+    private val selectedDate = MutableStateFlow(KalaDate.today())
+    private val selectedReviewWeekStart = MutableStateFlow(KalaDate.today().startOfWeek())
+    private val todayFilter = MutableStateFlow(HabitFilter.ALL)
+
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val events: SharedFlow<String> = _events.asSharedFlow()
+
+    private data class CoreInputs(
+        val habits: List<Habit>,
+        val logs: List<HabitLog>,
+        val todos: List<DailyTodo>,
+        val reviews: List<WeeklyReview>,
+    )
+
+    private data class UiControls(
+        val selectedDate: KalaDate,
+        val reviewWeekStart: KalaDate,
+        val filter: HabitFilter,
+        val themePreference: ThemePreference,
+        val syncState: SyncState,
+        val lastSyncMillis: Long?,
+        val dismissedCarryOverDate: String?,
+    )
+
+    private val coreInputsFlow = combine(
+        repository.habits,
+        repository.habitLogs,
+        repository.todos,
+        repository.weeklyReviews,
+    ) { habits, logs, todos, reviews ->
+        CoreInputs(habits, logs, todos, reviews)
+    }
+
+    private val uiControlsFlow = combine(
+        selectedDate,
+        selectedReviewWeekStart,
+        todayFilter,
+        repository.themePreference,
+        repository.syncState,
+        repository.lastSyncMillis,
+        repository.lastDismissedCarryOverDate,
+    ) { values ->
+        UiControls(
+            selectedDate = values[0] as KalaDate,
+            reviewWeekStart = values[1] as KalaDate,
+            filter = values[2] as HabitFilter,
+            themePreference = values[3] as ThemePreference,
+            syncState = values[4] as SyncState,
+            lastSyncMillis = values[5] as Long?,
+            dismissedCarryOverDate = values[6] as String?,
+        )
+    }
+
+    val uiState: StateFlow<KalaUiState> = combine(coreInputsFlow, uiControlsFlow) { data, ctrl ->
+        val today = KalaDate.today()
+        val selDate = ctrl.selectedDate
+        val selDateKey = selDate.toIsoString()
+
+        val activeHabits = data.habits.filter { !it.isArchived }
+        val archivedHabits = data.habits.filter { it.isArchived }
+        val logsMap = data.logs.associateBy { "${it.habitId}_${it.dateKey}" }
+
+        val streaksMap = data.habits.associate { habit ->
+            habit.id to StreakEngine.calculateHabitStreak(habit, logsMap, today)
+        }
+
+        val scheduledForDate = activeHabits
+            .filter { it.isScheduledOn(selDate) }
+            .sortedWith(compareBy({ it.timeOfDay.sortRank }, { it.sortOrder }, { it.createdAtMillis }))
+            .map { habit ->
+                HabitWithLog(
+                    habit = habit,
+                    log = logsMap["${habit.id}_$selDateKey"],
+                    streak = streaksMap[habit.id] ?: HabitStreakInfo(habit.id, 0, 0, 0, 0, 0),
+                )
+            }
+
+        val weekStrip = selDate.weekDays().map { day ->
+            val dayKey = day.toIsoString()
+            val scheduled = activeHabits.filter { it.isScheduledOn(day) }
+            val done = scheduled.count { logsMap["${it.id}_$dayKey"]?.isCompleted == true }
+            DayStripItem(
+                date = day,
+                completedCount = done,
+                scheduledCount = scheduled.size,
+            )
+        }
+
+        val todosForDate = data.todos.filter { it.dateKey == selDateKey }
+        val yesterdayKey = today.minusDays(1).toIsoString()
+        val showCarryOver = selDate == today && ctrl.dismissedCarryOverDate != today.toIsoString()
+        val yesterdayUnfinished = if (showCarryOver) {
+            data.todos.filter { it.dateKey == yesterdayKey && !it.isCompleted }
+        } else {
+            emptyList()
+        }
+
+        val breakdown = StreakEngine.calculateConsistencyBreakdown(activeHabits, logsMap, data.todos, today)
+        val heatmap = StreakEngine.buildAnnualHeatmap(activeHabits, logsMap, data.todos, today)
+        val weeklySummary = StreakEngine.buildWeeklyReviewSummary(
+            weekStart = ctrl.reviewWeekStart,
+            activeHabits = activeHabits,
+            logsByHabitAndDate = logsMap,
+            todos = data.todos,
+            today = today,
+        )
+        val activeReview = data.reviews.firstOrNull { it.weekKey == weeklySummary.weekKey }
+
+        KalaUiState(
+            isLoaded = true,
+            today = today,
+            selectedDate = selDate,
+            weekDays = weekStrip,
+            activeHabits = activeHabits,
+            archivedHabits = archivedHabits,
+            scheduledHabitsForSelectedDate = scheduledForDate,
+            todosForSelectedDate = todosForDate,
+            unfinishedYesterdayTodos = yesterdayUnfinished,
+            habitStreaks = streaksMap,
+            logsByHabitAndDate = logsMap,
+            consistencyBreakdown = breakdown,
+            heatmapDays = heatmap,
+            weeklyReviewSummary = weeklySummary,
+            activeWeeklyReview = activeReview,
+            todayFilter = ctrl.filter,
+            themePreference = ctrl.themePreference,
+            syncState = ctrl.syncState,
+            lastSyncMillis = ctrl.lastSyncMillis,
+            totalLogCount = data.logs.count { it.isCompleted },
+            totalTodoCount = data.todos.size,
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = KalaUiState(),
+        )
+
+    fun selectDate(date: KalaDate) {
+        selectedDate.value = date
+    }
+
+    fun jumpToToday() {
+        selectedDate.value = KalaDate.today()
+    }
+
+    fun setTodayFilter(filter: HabitFilter) {
+        todayFilter.value = filter
+    }
+
+    fun toggleHabit(habit: Habit) {
+        val dateKey = selectedDate.value.toIsoString()
+        viewModelScope.launch {
+            repository.toggleOrUpdateHabitProgress(habit, dateKey)
+        }
+    }
+
+    fun stepHabitProgress(habit: Habit, delta: Int) {
+        val dateKey = selectedDate.value.toIsoString()
+        val current = uiState.value.logsByHabitAndDate["${habit.id}_$dateKey"]?.progressValue ?: 0
+        val next = (current + delta).coerceIn(0, maxOf(habit.targetValue * 3, 100))
+        viewModelScope.launch {
+            repository.toggleOrUpdateHabitProgress(habit, dateKey, newProgress = next)
+        }
+    }
+
+    fun updateHabitNote(habit: Habit, dateKey: String, note: String) {
+        viewModelScope.launch {
+            repository.updateHabitLogNote(habit, dateKey, note)
+            _events.tryEmit("Catatan kebiasaan disimpan.")
+        }
+    }
+
+    fun saveHabit(habit: Habit) {
+        viewModelScope.launch {
+            repository.saveHabit(habit)
+            _events.tryEmit("Kebiasaan disimpan.")
+        }
+    }
+
+    fun setHabitArchived(habitId: String, archived: Boolean) {
+        viewModelScope.launch {
+            repository.setHabitArchived(habitId, archived)
+            _events.tryEmit(if (archived) "Kebiasaan diarsipkan." else "Kebiasaan diaktifkan kembali.")
+        }
+    }
+
+    fun deleteHabit(habitId: String) {
+        viewModelScope.launch {
+            repository.deleteHabit(habitId)
+            _events.tryEmit("Kebiasaan dihapus.")
+        }
+    }
+
+    fun addTemplateHabits(templates: List<HabitTemplate>) {
+        viewModelScope.launch {
+            repository.addTemplateHabits(templates)
+            _events.tryEmit("${templates.size} kebiasaan ditambahkan.")
+        }
+    }
+
+    fun addTodo(title: String, priority: TodoPriority) {
+        val dateKey = selectedDate.value.toIsoString()
+        viewModelScope.launch {
+            repository.addTodo(title = title, dateKey = dateKey, priority = priority)
+        }
+    }
+
+    fun toggleTodo(todoId: String) {
+        viewModelScope.launch {
+            repository.toggleTodoCompleted(todoId)
+        }
+    }
+
+    fun moveTodoToNextDay(todoId: String) {
+        val nextDateKey = selectedDate.value.plusDays(1).toIsoString()
+        viewModelScope.launch {
+            repository.moveTodoToDate(todoId, nextDateKey)
+            _events.tryEmit("Tugas dipindahkan ke besok.")
+        }
+    }
+
+    fun carryOverYesterdayTodos() {
+        val yesterdayIds = uiState.value.unfinishedYesterdayTodos.map { it.id }
+        val todayKey = KalaDate.today().toIsoString()
+        viewModelScope.launch {
+            repository.carryOverTodos(yesterdayIds, todayKey)
+            repository.dismissCarryOverBanner(todayKey)
+            _events.tryEmit("${yesterdayIds.size} tugas dipindahkan ke hari ini.")
+        }
+    }
+
+    fun dismissCarryOverBanner() {
+        viewModelScope.launch {
+            repository.dismissCarryOverBanner(KalaDate.today().toIsoString())
+        }
+    }
+
+    fun deleteTodo(todoId: String) {
+        viewModelScope.launch {
+            repository.deleteTodo(todoId)
+        }
+    }
+
+    fun shiftReviewWeek(deltaWeeks: Int) {
+        val next = selectedReviewWeekStart.value.plusDays(deltaWeeks * 7L)
+        val currentWeek = KalaDate.today().startOfWeek()
+        if (next <= currentWeek) {
+            selectedReviewWeekStart.value = next
+        }
+    }
+
+    fun saveWeeklyReview(weekKey: String, reflectionNote: String, moodRating: Int) {
+        viewModelScope.launch {
+            repository.saveWeeklyReview(weekKey, reflectionNote, moodRating)
+            _events.tryEmit("Refleksi mingguan tersimpan.")
+        }
+    }
+
+    fun setThemePreference(preference: ThemePreference) {
+        viewModelScope.launch {
+            repository.setThemePreference(preference)
+        }
+    }
+
+    fun onAuthSessionChanged(uid: String?) {
+        repository.onAuthSessionChanged(uid)
+    }
+
+    suspend fun stopCloudSyncForSignOut() {
+        repository.stopCloudSync()
+    }
+
+    fun syncNow() {
+        viewModelScope.launch {
+            val result = repository.syncNow()
+            if (result.isSuccess) {
+                _events.tryEmit("Data tersinkronisasi dengan Google.")
+            } else {
+                _events.tryEmit(result.exceptionOrNull()?.localizedMessage ?: "Gagal menyinkronkan data.")
+            }
+        }
+    }
+}

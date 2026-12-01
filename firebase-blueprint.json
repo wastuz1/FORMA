@@ -1,0 +1,288 @@
+{
+  "entities": {
+    "Habit": {
+      "title": "Habit",
+      "description": "A recurring user habit with schedule, target count, and soft-delete sync metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching request.auth.uid."
+        },
+        "title": {
+          "type": "string",
+          "description": "Habit display title (1-100 chars)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional habit cue or description (0-300 chars)."
+        },
+        "category": {
+          "type": "string",
+          "description": "Habit category label (1-40 chars)."
+        },
+        "iconKey": {
+          "type": "string",
+          "description": "Icon identifier (1-40 chars)."
+        },
+        "colorKey": {
+          "type": "string",
+          "description": "Accent palette key (1-30 chars)."
+        },
+        "timeOfDay": {
+          "type": "string",
+          "enum": ["MORNING", "AFTERNOON", "EVENING", "ANYTIME"],
+          "description": "Preferred time of day grouping."
+        },
+        "scheduleType": {
+          "type": "string",
+          "enum": ["DAILY", "SPECIFIC_DAYS", "WEEKLY_TARGET"],
+          "description": "Recurrence model for streak calculation."
+        },
+        "scheduledDaysMask": {
+          "type": "integer",
+          "description": "7-bit Mon-Sun bitmask (0-127)."
+        },
+        "weeklyTargetCount": {
+          "type": "integer",
+          "description": "Target completions per week (1-7)."
+        },
+        "targetValue": {
+          "type": "integer",
+          "description": "Daily target count (1 for binary, >1 for quantified)."
+        },
+        "unitLabel": {
+          "type": "string",
+          "description": "Unit label for quantified habits (0-30 chars)."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether habit is archived."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display ordering index."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client epoch millis used for deterministic offline-first sync merge."
+        },
+        "deletedAtMillis": {
+          "type": "integer",
+          "description": "Optional soft-delete epoch millis."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "category",
+        "iconKey",
+        "colorKey",
+        "timeOfDay",
+        "scheduleType",
+        "scheduledDaysMask",
+        "weeklyTargetCount",
+        "targetValue",
+        "unitLabel",
+        "archived",
+        "sortOrder",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HabitLog": {
+      "title": "HabitLog",
+      "description": "Daily completion and progress log for a specific habit and date.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "habitId": {
+          "type": "string",
+          "description": "Parent habit document ID."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "ISO local date key (YYYY-MM-DD)."
+        },
+        "progressValue": {
+          "type": "integer",
+          "description": "Recorded progress value for the date."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the habit goal was satisfied on this date."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional daily log note (0-400 chars)."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client epoch millis used for sync conflict resolution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "habitId",
+        "dateKey",
+        "progressValue",
+        "completed",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyTodo": {
+      "title": "DailyTodo",
+      "description": "A single-day actionable task item with priority and optional carry-over.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Task title (1-160 chars)."
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Assigned ISO local date key (YYYY-MM-DD)."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["NORMAL", "HIGH"],
+          "description": "Task priority."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the task is completed."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional task note (0-400 chars)."
+        },
+        "completedAtMillis": {
+          "type": "integer",
+          "description": "Optional completion epoch millis."
+        },
+        "deletedAtMillis": {
+          "type": "integer",
+          "description": "Optional soft-delete epoch millis."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client epoch millis used for sync merge."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "dateKey",
+        "priority",
+        "completed",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WeeklyReview": {
+      "title": "WeeklyReview",
+      "description": "User's weekly reflection note and mood check-in keyed by ISO week.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "weekKey": {
+          "type": "string",
+          "description": "ISO week key (YYYY-Www)."
+        },
+        "reflectionNote": {
+          "type": "string",
+          "description": "Weekly reflection journal text (0-1000 chars)."
+        },
+        "moodRating": {
+          "type": "integer",
+          "description": "Weekly self-rating from 0 (unset) to 5."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client epoch millis used for sync merge."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "weekKey",
+        "reflectionNote",
+        "moodRating",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/Habit" },
+      "description": "User-scoped recurring habits collection."
+    },
+    "/users/{userId}/habitLogs/{logId}": {
+      "schema": { "$ref": "#/entities/HabitLog" },
+      "description": "User-scoped daily habit completion logs."
+    },
+    "/users/{userId}/todos/{todoId}": {
+      "schema": { "$ref": "#/entities/DailyTodo" },
+      "description": "User-scoped daily to-do tasks."
+    },
+    "/users/{userId}/weeklyReviews/{weekKey}": {
+      "schema": { "$ref": "#/entities/WeeklyReview" },
+      "description": "User-scoped weekly review reflections."
+    }
+  }
+}

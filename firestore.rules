@@ -1,0 +1,231 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything unless explicitly matched below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(value) {
+      return value is string && value.size() == 10 && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidWeekKey(value) {
+      return value is string && value.size() >= 7 && value.size() <= 10 && value.matches('^[0-9]{4}-W[0-9]{2}$');
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidHabit(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+             data.colorKey is string && data.colorKey.size() >= 1 && data.colorKey.size() <= 30 &&
+             data.timeOfDay in ['MORNING', 'AFTERNOON', 'EVENING', 'ANYTIME'] &&
+             data.scheduleType in ['DAILY', 'SPECIFIC_DAYS', 'WEEKLY_TARGET'] &&
+             data.scheduledDaysMask is int && data.scheduledDaysMask >= 0 && data.scheduledDaysMask <= 127 &&
+             data.weeklyTargetCount is int && data.weeklyTargetCount >= 1 && data.weeklyTargetCount <= 7 &&
+             data.targetValue is int && data.targetValue >= 1 && data.targetValue <= 10000 &&
+             data.unitLabel is string && data.unitLabel.size() <= 30 &&
+             data.archived is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 100000 &&
+             data.clientUpdatedAt is int && data.clientUpdatedAt >= 0 &&
+             (!('deletedAtMillis' in data) || (data.deletedAtMillis is int && data.deletedAtMillis >= 0));
+    }
+
+    function isValidHabitLog(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             isValidId(data.habitId) &&
+             isValidDateKey(data.dateKey) &&
+             data.progressValue is int && data.progressValue >= 0 && data.progressValue <= 10000 &&
+             data.completed is bool &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 400)) &&
+             data.clientUpdatedAt is int && data.clientUpdatedAt >= 0;
+    }
+
+    function isValidTodo(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             isValidDateKey(data.dateKey) &&
+             data.priority in ['NORMAL', 'HIGH'] &&
+             data.completed is bool &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 400)) &&
+             (!('completedAtMillis' in data) || (data.completedAtMillis is int && data.completedAtMillis >= 0)) &&
+             (!('deletedAtMillis' in data) || (data.deletedAtMillis is int && data.deletedAtMillis >= 0)) &&
+             data.clientUpdatedAt is int && data.clientUpdatedAt >= 0;
+    }
+
+    function isValidWeeklyReview(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             isValidWeekKey(data.weekKey) &&
+             data.reflectionNote is string && data.reflectionNote.size() <= 1000 &&
+             data.moodRating is int && data.moodRating >= 0 && data.moodRating <= 5 &&
+             data.clientUpdatedAt is int && data.clientUpdatedAt >= 0;
+    }
+
+    // --- USER-SCOPED COLLECTIONS ---
+    match /users/{userId} {
+      allow get, list, create, update, delete: if false;
+
+      match /habits/{habitId} {
+        allow get: if isOwner(userId) && isValidId(habitId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(habitId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'category', 'iconKey', 'colorKey',
+                           'timeOfDay', 'scheduleType', 'scheduledDaysMask',
+                           'weeklyTargetCount', 'targetValue', 'unitLabel',
+                           'archived', 'sortOrder', 'clientUpdatedAt',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'description', 'category', 'iconKey', 'colorKey',
+                           'timeOfDay', 'scheduleType', 'scheduledDaysMask',
+                           'weeklyTargetCount', 'targetValue', 'unitLabel',
+                           'archived', 'sortOrder', 'clientUpdatedAt',
+                           'deletedAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidHabit(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(habitId) &&
+                         isValidHabit(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'description', 'category', 'iconKey', 'colorKey',
+                           'timeOfDay', 'scheduleType', 'scheduledDaysMask',
+                           'weeklyTargetCount', 'targetValue', 'unitLabel',
+                           'archived', 'sortOrder', 'clientUpdatedAt',
+                           'deletedAtMillis', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(habitId);
+      }
+
+      match /habitLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'habitId', 'dateKey', 'progressValue',
+                           'completed', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'habitId', 'dateKey', 'progressValue',
+                           'completed', 'note', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidHabitLog(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         isValidHabitLog(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().habitId == existing().habitId &&
+                         incoming().dateKey == existing().dateKey &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'progressValue', 'completed', 'note', 'clientUpdatedAt', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      match /todos/{todoId} {
+        allow get: if isOwner(userId) && isValidId(todoId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(todoId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'dateKey', 'priority',
+                           'completed', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'dateKey', 'priority',
+                           'completed', 'note', 'completedAtMillis',
+                           'deletedAtMillis', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidTodo(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(todoId) &&
+                         isValidTodo(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'dateKey', 'priority', 'completed', 'note',
+                           'completedAtMillis', 'deletedAtMillis', 'clientUpdatedAt', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(todoId);
+      }
+
+      match /weeklyReviews/{weekKey} {
+        allow get: if isOwner(userId) && isValidWeekKey(weekKey);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidWeekKey(weekKey) &&
+                         incoming().weekKey == weekKey &&
+                         incoming().keys().hasAll([
+                           'userId', 'weekKey', 'reflectionNote',
+                           'moodRating', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'weekKey', 'reflectionNote',
+                           'moodRating', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidWeeklyReview(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidWeekKey(weekKey) &&
+                         isValidWeeklyReview(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().weekKey == existing().weekKey &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'reflectionNote', 'moodRating', 'clientUpdatedAt', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidWeekKey(weekKey);
+      }
+    }
+  }
+}
