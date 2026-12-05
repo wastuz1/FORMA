@@ -2,8 +2,11 @@ package com.example.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -19,6 +22,7 @@ import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -30,6 +34,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -39,12 +44,19 @@ import com.example.R
 class FormaHeatmapWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val stateDefinition = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = WidgetDataProvider.loadSnapshot(context)
-        val palette = WidgetGlassPalettes.resolve(snapshot.glassStyle)
+        val initialSnapshot = WidgetDataProvider.loadSnapshot(context)
+        val snapshotFlow = WidgetDataProvider.observeSnapshot(context)
 
         provideContent {
+            val prefs = currentState<Preferences>()
+            @Suppress("UNUSED_VARIABLE")
+            val revision = prefs[FormaWidgetUpdater.KEY_REVISION] ?: 0L
+            val snapshot by snapshotFlow.collectAsState(initial = initialSnapshot)
+            val palette = WidgetGlassPalettes.resolve(snapshot.glassStyle)
+
             HeatmapWidgetContent(
                 snapshot = snapshot,
                 palette = palette,
@@ -67,6 +79,7 @@ class FormaHeatmapWidget : GlanceAppWidget() {
         val cellSize = if (size.height >= 165.dp) 11.dp else 9.dp
         val cellsToShow = snapshot.heatmap84Days.takeLast(weekColumns * 7)
         val columns = cellsToShow.chunked(7)
+        val monthly = snapshot.monthlyHeatmap
 
         Box(
             modifier = GlanceModifier
@@ -86,7 +99,7 @@ class FormaHeatmapWidget : GlanceAppWidget() {
                 ) {
                     Column(modifier = GlanceModifier.defaultWeight()) {
                         Text(
-                            text = "FORMA · KONSISTENSI",
+                            text = "FORMA · ${monthly.title.uppercase()}",
                             style = TextStyle(
                                 color = ColorProvider(palette.textSecondary),
                                 fontSize = 10.sp,
@@ -94,7 +107,7 @@ class FormaHeatmapWidget : GlanceAppWidget() {
                             ),
                         )
                         Text(
-                            text = "Skor ${snapshot.consistencyScore}/100 · ${snapshot.perfectDayStreak}h sempurna",
+                            text = "Skor ${snapshot.consistencyScore}/100 · ${monthly.activeDaysCount}h aktif bulan ini",
                             style = TextStyle(
                                 color = ColorProvider(palette.textPrimary),
                                 fontSize = 13.sp,
@@ -127,7 +140,6 @@ class FormaHeatmapWidget : GlanceAppWidget() {
 
                 Spacer(modifier = GlanceModifier.defaultWeight())
 
-                // Translucent Heatmap Grid (lightweight Glance Boxes, zero bitmap memory overhead)
                 Box(
                     modifier = GlanceModifier
                         .fillMaxWidth()
@@ -172,7 +184,7 @@ class FormaHeatmapWidget : GlanceAppWidget() {
                     verticalAlignment = Alignment.Vertical.CenterVertically,
                 ) {
                     Text(
-                        text = "$weekColumns minggu terakhir",
+                        text = "${monthly.completionRatePercent}% bulan ini",
                         style = TextStyle(
                             color = ColorProvider(palette.textSecondary),
                             fontSize = 10.sp,

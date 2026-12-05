@@ -79,6 +79,8 @@ value class KalaDate(val epochDay: Long) : Comparable<KalaDate> {
 
     fun monthShortLabel(): String = INDONESIAN_MONTHS_SHORT[month - 1]
 
+    fun formatMonthYearIndonesian(): String = "${INDONESIAN_MONTHS_FULL[month - 1]} $year"
+
     override fun compareTo(other: KalaDate): Int = epochDay.compareTo(other.epochDay)
 
     companion object {
@@ -119,6 +121,19 @@ value class KalaDate(val epochDay: Long) : Comparable<KalaDate> {
             val doy = (153L * (m + if (m > 2L) -3L else 9L) + 2L) / 5L + d - 1L
             val doe = yoe * 365L + yoe / 4L - yoe / 100L + doy
             return KalaDate(era * 146097L + doe - 719468L)
+        }
+
+        fun daysInMonth(year: Int, month: Int): Int {
+            val start = of(year, month, 1)
+            val next = if (month == 12) of(year + 1, 1, 1) else of(year, month + 1, 1)
+            return (next.epochDay - start.epochDay).toInt()
+        }
+
+        fun shiftMonth(year: Int, month: Int, deltaMonths: Int): Pair<Int, Int> {
+            val total = year * 12 + (month - 1) + deltaMonths
+            val nextYear = Math.floorDiv(total, 12)
+            val nextMonth = Math.floorMod(total, 12) + 1
+            return nextYear to nextMonth
         }
 
         fun parse(isoString: String): KalaDate? {

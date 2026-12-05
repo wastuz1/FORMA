@@ -15,6 +15,7 @@ import com.example.domain.HabitStreakInfo
 import com.example.domain.HabitTemplate
 import com.example.domain.HeatmapDay
 import com.example.domain.KalaDate
+import com.example.domain.MonthlyHeatmapData
 import com.example.domain.StreakEngine
 import com.example.domain.TodoPriority
 import com.example.domain.WeeklyReview
@@ -41,6 +42,11 @@ enum class HabitFilter(val label: String) {
     ALL("Semua"),
     REMAINING("Belum"),
     COMPLETED("Selesai"),
+}
+
+enum class HeatmapMode(val label: String) {
+    MONTHLY("Bulanan"),
+    ANNUAL("Tahunan"),
 }
 
 data class HabitWithLog(
@@ -75,6 +81,20 @@ data class KalaUiState(
     val logsByHabitAndDate: Map<String, HabitLog> = emptyMap(),
     val consistencyBreakdown: ConsistencyBreakdown = ConsistencyBreakdown(0, 0, 0, 0, 0, 0, 0),
     val heatmapDays: List<HeatmapDay> = emptyList(),
+    val heatmapMode: HeatmapMode = HeatmapMode.MONTHLY,
+    val heatmapYear: Int = KalaDate.today().year,
+    val heatmapMonth: Int = KalaDate.today().month,
+    val heatmapFilterHabitId: String? = null,
+    val monthlyHeatmap: MonthlyHeatmapData = MonthlyHeatmapData(
+        year = KalaDate.today().year,
+        month = KalaDate.today().month,
+        title = KalaDate.today().formatMonthYearIndonesian(),
+        cells = emptyList(),
+        activeDaysCount = 0,
+        totalCompletionsCount = 0,
+        scheduledDaysCount = 0,
+        completionRatePercent = 0,
+    ),
     val weeklyReviewSummary: WeeklyReviewSummary = WeeklyReviewSummary(
         weekStart = KalaDate.today().startOfWeek(),
         weekKey = KalaDate.today().isoWeekKey(),
@@ -105,6 +125,9 @@ class KalaViewModel(
     private val selectedDate = MutableStateFlow(KalaDate.today())
     private val selectedReviewWeekStart = MutableStateFlow(KalaDate.today().startOfWeek())
     private val todayFilter = MutableStateFlow(HabitFilter.ALL)
+    private val heatmapMode = MutableStateFlow(HeatmapMode.MONTHLY)
+    private val heatmapYearMonth = MutableStateFlow(KalaDate.today().let { it.year to it.month })
+    private val heatmapFilterHabitId = MutableStateFlow<String?>(null)
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val events: SharedFlow<String> = _events.asSharedFlow()
@@ -127,6 +150,9 @@ class KalaViewModel(
         val reminderSettings: ReminderSettings,
         val widgetGlassStyle: WidgetGlassStyle,
         val defaultFocusHabitId: String?,
+        val heatmapMode: HeatmapMode,
+        val heatmapYearMonth: Pair<Int, Int>,
+        val heatmapFilterHabitId: String?,
     )
 
     private val coreInputsFlow = combine(
@@ -138,6 +164,7 @@ class KalaViewModel(
         CoreInputs(habits, logs, todos, reviews)
     }
 
+    @Suppress("UNCHECKED_CAST")
     private val uiControlsFlow = combine(
         selectedDate,
         selectedReviewWeekStart,
@@ -149,6 +176,9 @@ class KalaViewModel(
         repository.reminderSettings,
         repository.widgetGlassStyle,
         repository.defaultFocusHabitId,
+        heatmapMode,
+        heatmapYearMonth,
+        heatmapFilterHabitId,
     ) { values ->
         UiControls(
             selectedDate = values[0] as KalaDate,
@@ -161,6 +191,9 @@ class KalaViewModel(
             reminderSettings = values[7] as ReminderSettings,
             widgetGlassStyle = values[8] as WidgetGlassStyle,
             defaultFocusHabitId = values[9] as String?,
+            heatmapMode = values[10] as HeatmapMode,
+            heatmapYearMonth = values[11] as Pair<Int, Int>,
+            heatmapFilterHabitId = values[12] as String?,
         )
     }
 
@@ -208,8 +241,27 @@ class KalaViewModel(
             emptyList()
         }
 
+        val resolvedFilterHabit = ctrl.heatmapFilterHabitId?.let { id ->
+            activeHabits.firstOrNull { it.id == id }
+        }
+        val (hmYear, hmMonth) = ctrl.heatmapYearMonth
         val breakdown = StreakEngine.calculateConsistencyBreakdown(activeHabits, logsMap, data.todos, today)
-        val heatmap = StreakEngine.buildAnnualHeatmap(activeHabits, logsMap, data.todos, today)
+        val heatmap = StreakEngine.buildAnnualHeatmap(
+            activeHabits = activeHabits,
+            logsByHabitAndDate = logsMap,
+            todos = data.todos,
+            today = today,
+            filterHabit = resolvedFilterHabit,
+        )
+        val monthlyHeatmap = StreakEngine.buildMonthlyHeatmap(
+            year = hmYear,
+            month = hmMonth,
+            activeHabits = activeHabits,
+            logsByHabitAndDate = logsMap,
+            todos = data.todos,
+            today = today,
+            filterHabit = resolvedFilterHabit,
+        )
         val weeklySummary = StreakEngine.buildWeeklyReviewSummary(
             weekStart = ctrl.reviewWeekStart,
             activeHabits = activeHabits,
@@ -233,6 +285,11 @@ class KalaViewModel(
             logsByHabitAndDate = logsMap,
             consistencyBreakdown = breakdown,
             heatmapDays = heatmap,
+            heatmapMode = ctrl.heatmapMode,
+            heatmapYear = hmYear,
+            heatmapMonth = hmMonth,
+            heatmapFilterHabitId = resolvedFilterHabit?.id,
+            monthlyHeatmap = monthlyHeatmap,
             weeklyReviewSummary = weeklySummary,
             activeWeeklyReview = activeReview,
             todayFilter = ctrl.filter,
@@ -263,6 +320,25 @@ class KalaViewModel(
 
     fun setTodayFilter(filter: HabitFilter) {
         todayFilter.value = filter
+    }
+
+    fun setHeatmapMode(mode: HeatmapMode) {
+        heatmapMode.value = mode
+    }
+
+    fun shiftHeatmapMonth(deltaMonths: Int) {
+        val (curYear, curMonth) = heatmapYearMonth.value
+        val (nextYear, nextMonth) = KalaDate.shiftMonth(curYear, curMonth, deltaMonths)
+        val today = KalaDate.today()
+        val nextScore = nextYear * 12 + nextMonth
+        val todayScore = today.year * 12 + today.month
+        if (nextScore <= todayScore) {
+            heatmapYearMonth.value = nextYear to nextMonth
+        }
+    }
+
+    fun setHeatmapFilterHabitId(habitId: String?) {
+        heatmapFilterHabitId.value = habitId
     }
 
     fun toggleHabit(habit: Habit) {

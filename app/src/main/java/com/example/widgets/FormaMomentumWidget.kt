@@ -2,8 +2,12 @@ package com.example.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -19,6 +23,7 @@ import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -30,6 +35,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -39,24 +45,33 @@ import com.example.R
 class FormaMomentumWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val stateDefinition = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = WidgetDataProvider.loadSnapshot(context)
-        val palette = WidgetGlassPalettes.resolve(snapshot.glassStyle)
-        val ringColor = if (snapshot.totalItems > 0 && snapshot.remainingItems == 0) {
-            palette.accentSage
-        } else {
-            palette.accentTerracotta
-        }
-        val ringBitmap = WidgetGlassPalettes.renderProgressRingBitmap(
-            fraction = snapshot.progressFraction,
-            sizePx = 116,
-            strokeWidthPx = 13f,
-            activeColor = ringColor,
-            trackColor = palette.ringTrack,
-        )
+        val initialSnapshot = WidgetDataProvider.loadSnapshot(context)
+        val snapshotFlow = WidgetDataProvider.observeSnapshot(context)
 
         provideContent {
+            val prefs = currentState<Preferences>()
+            @Suppress("UNUSED_VARIABLE")
+            val revision = prefs[FormaWidgetUpdater.KEY_REVISION] ?: 0L
+            val snapshot by snapshotFlow.collectAsState(initial = initialSnapshot)
+            val palette = WidgetGlassPalettes.resolve(snapshot.glassStyle)
+            val ringColor = if (snapshot.totalItems > 0 && snapshot.remainingItems == 0) {
+                palette.accentSage
+            } else {
+                palette.accentTerracotta
+            }
+            val ringBitmap = remember(snapshot.progressFraction, snapshot.remainingItems, snapshot.glassStyle) {
+                WidgetGlassPalettes.renderProgressRingBitmap(
+                    fraction = snapshot.progressFraction,
+                    sizePx = 116,
+                    strokeWidthPx = 13f,
+                    activeColor = ringColor,
+                    trackColor = palette.ringTrack,
+                )
+            }
+
             MomentumWidgetContent(
                 snapshot = snapshot,
                 palette = palette,
@@ -100,7 +115,6 @@ class FormaMomentumWidget : GlanceAppWidget() {
                         ),
                     )
                     Spacer(modifier = GlanceModifier.defaultWeight())
-                    // Frosted Quick-Add Todo capsule
                     Box(
                         modifier = GlanceModifier
                             .size(28.dp)

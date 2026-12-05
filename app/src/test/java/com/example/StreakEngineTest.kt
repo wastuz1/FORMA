@@ -75,4 +75,57 @@ class StreakEngineTest {
         assertEquals(1, todayCell.completedTodos)
         assertTrue(todayCell.intensityLevel >= 3)
     }
+
+    @Test
+    fun `monthly heatmap produces full calendar weeks and filters by single habit`() {
+        val today = KalaDate.of(2026, 12, 10)
+        val habitA = Habit(id = "ha", title = "Minum Air", targetValue = 8, createdAtMillis = 0L)
+        val habitB = Habit(id = "hb", title = "Baca Buku", targetValue = 1, createdAtMillis = 0L)
+
+        val day1 = KalaDate.of(2026, 12, 1)
+        val day2 = KalaDate.of(2026, 12, 2)
+        val logs = mapOf(
+            "ha_${day1.toIsoString()}" to HabitLog("ha_${day1.toIsoString()}", "ha", day1.toIsoString(), 8, true, note = "Penuh"),
+            "ha_${day2.toIsoString()}" to HabitLog("ha_${day2.toIsoString()}", "ha", day2.toIsoString(), 4, false),
+            "hb_${day1.toIsoString()}" to HabitLog("hb_${day1.toIsoString()}", "hb", day1.toIsoString(), 1, true),
+        )
+
+        val allMonthly = StreakEngine.buildMonthlyHeatmap(
+            year = 2026,
+            month = 12,
+            activeHabits = listOf(habitA, habitB),
+            logsByHabitAndDate = logs,
+            todos = emptyList(),
+            today = today,
+            filterHabit = null,
+        )
+        assertEquals("Desember 2026", allMonthly.title)
+        assertTrue(allMonthly.cells.size % 7 == 0)
+        assertEquals(1, allMonthly.activeDaysCount)
+
+        val filteredMonthly = StreakEngine.buildMonthlyHeatmap(
+            year = 2026,
+            month = 12,
+            activeHabits = listOf(habitA, habitB),
+            logsByHabitAndDate = logs,
+            todos = emptyList(),
+            today = today,
+            filterHabit = habitA,
+        )
+        val dec1 = filteredMonthly.cells.first { it.date == day1 }
+        val dec2 = filteredMonthly.cells.first { it.date == day2 }
+        assertEquals(4, dec1.intensityLevel)
+        assertEquals("Penuh", dec1.note)
+        assertEquals(2, dec2.intensityLevel) // 4/8 = 50% -> level 2
+        assertEquals(2, filteredMonthly.activeDaysCount)
+        assertEquals(1, filteredMonthly.totalCompletionsCount)
+    }
+
+    @Test
+    fun `month helpers handle year rollovers and leap years`() {
+        assertEquals(29, KalaDate.daysInMonth(2024, 2))
+        assertEquals(28, KalaDate.daysInMonth(2026, 2))
+        assertEquals(2025 to 12, KalaDate.shiftMonth(2026, 1, -1))
+        assertEquals(2027 to 1, KalaDate.shiftMonth(2026, 12, 1))
+    }
 }

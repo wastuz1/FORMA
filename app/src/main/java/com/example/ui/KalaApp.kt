@@ -335,6 +335,9 @@ fun KalaApp(
 
                         KalaTab.INSIGHTS -> InsightsScreen(
                             uiState = uiState,
+                            onSelectHeatmapMode = viewModel::setHeatmapMode,
+                            onShiftHeatmapMonth = viewModel::shiftHeatmapMonth,
+                            onSelectHeatmapHabitFilter = viewModel::setHeatmapFilterHabitId,
                             onShiftReviewWeek = viewModel::shiftReviewWeek,
                             onSaveWeeklyReview = viewModel::saveWeeklyReview,
                         )

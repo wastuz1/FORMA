@@ -47,8 +47,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.KalaDate
+import com.example.ui.HeatmapMode
 import com.example.ui.KalaUiState
-import com.example.ui.components.AnnualHeatmapCard
+import com.example.ui.components.ConsistencyHeatmapCard
 import com.example.ui.components.ConsistencyScoreCard
 import com.example.ui.components.EditorialSectionHeader
 import com.example.ui.components.KalaCard
@@ -59,6 +60,9 @@ import com.example.ui.theme.KalaThemeTokens
 @Composable
 fun InsightsScreen(
     uiState: KalaUiState,
+    onSelectHeatmapMode: (HeatmapMode) -> Unit,
+    onShiftHeatmapMonth: (Int) -> Unit,
+    onSelectHeatmapHabitFilter: (String?) -> Unit,
     onShiftReviewWeek: (Int) -> Unit,
     onSaveWeeklyReview: (weekKey: String, note: String, moodRating: Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -181,11 +185,18 @@ fun InsightsScreen(
                 ConsistencyScoreCard(breakdown = uiState.consistencyBreakdown)
             }
 
-            // 52-Week Annual Heatmap
-            item(key = "annual_heatmap") {
-                AnnualHeatmapCard(
-                    heatmapDays = uiState.heatmapDays,
+            // Monthly / Annual Consistency Heatmap with Habit Filter
+            item(key = "consistency_heatmap") {
+                ConsistencyHeatmapCard(
+                    mode = uiState.heatmapMode,
+                    monthlyData = uiState.monthlyHeatmap,
+                    annualDays = uiState.heatmapDays,
+                    activeHabits = uiState.activeHabits,
+                    selectedHabitId = uiState.heatmapFilterHabitId,
                     today = uiState.today,
+                    onSelectMode = onSelectHeatmapMode,
+                    onShiftMonth = onShiftHeatmapMonth,
+                    onSelectHabitFilter = onSelectHeatmapHabitFilter,
                 )
             }
 

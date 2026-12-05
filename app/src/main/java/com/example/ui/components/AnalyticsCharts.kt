@@ -4,9 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
@@ -27,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.ConsistencyBreakdown
 import com.example.domain.DayCompletionBar
-import com.example.domain.HeatmapDay
 import com.example.domain.KalaDate
 import com.example.domain.WeeklyReviewSummary
 import com.example.ui.theme.KalaMonoMetricStyle
@@ -164,162 +159,6 @@ private fun ScoreBreakdownRow(
                     .clip(RoundedCornerShape(50))
                     .background(color),
             )
-        }
-    }
-}
-
-@Composable
-fun AnnualHeatmapCard(
-    heatmapDays: List<HeatmapDay>,
-    today: KalaDate,
-    modifier: Modifier = Modifier,
-) {
-    val tokens = KalaThemeTokens.colors
-    val weeks = remember(heatmapDays) { heatmapDays.chunked(7) }
-    var inspectedDay by remember(heatmapDays) {
-        mutableStateOf(heatmapDays.lastOrNull { it.date == today } ?: heatmapDays.lastOrNull())
-    }
-    val scrollState = rememberScrollState()
-
-    LaunchedEffect(weeks.size) {
-        if (scrollState.maxValue > 0) {
-            scrollState.scrollTo(scrollState.maxValue)
-        }
-    }
-
-    fun colorForLevel(level: Int): Color = when (level) {
-        1 -> tokens.heatmapLevel1
-        2 -> tokens.heatmapLevel2
-        3 -> tokens.heatmapLevel3
-        4 -> tokens.heatmapLevel4
-        else -> tokens.heatmapLevel0
-    }
-
-    KalaCard(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column {
-                Text(
-                    text = "Heatmap Tahunan",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "52 minggu terakhir · ketuk kotak untuk detail",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            // Legend
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text("Rendah", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = tokens.inkMuted)
-                (0..4).forEach { lvl ->
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(colorForLevel(lvl)),
-                    )
-                }
-                Text("Tinggi", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = tokens.inkMuted)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Row(modifier = Modifier.fillMaxWidth()) {
-            // Weekday labels column
-            Column(
-                modifier = Modifier.padding(top = 18.dp, end = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                val labels = listOf("S", "", "R", "", "J", "", "M")
-                labels.forEach { lbl ->
-                    Box(modifier = Modifier.height(12.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = lbl,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                            color = tokens.inkMuted,
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(scrollState),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                weeks.forEachIndexed { weekIndex, week ->
-                    val firstDay = week.firstOrNull()?.date
-                    val prevFirst = if (weekIndex > 0) weeks[weekIndex - 1].firstOrNull()?.date else null
-                    val showMonth = firstDay != null && (weekIndex == 0 || prevFirst?.month != firstDay.month)
-
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Box(modifier = Modifier.height(15.dp), contentAlignment = Alignment.CenterStart) {
-                            if (showMonth && firstDay != null) {
-                                Text(
-                                    text = firstDay.monthShortLabel(),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                        week.forEach { day ->
-                            val isSelected = inspectedDay?.dateKey == day.dateKey
-                            val isFuture = day.date > today
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(if (isFuture) Color.Transparent else colorForLevel(day.intensityLevel))
-                                    .then(
-                                        if (isSelected && !isFuture) {
-                                            Modifier.border(1.5.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(3.dp))
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                                    .clickable(enabled = !isFuture) { inspectedDay = day },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        inspectedDay?.let { day ->
-            if (day.date <= today) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(tokens.recessedSurface)
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = day.date.formatFullIndonesian(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "${day.completedHabits}/${day.scheduledHabits} kebiasaan · ${day.completedTodos} tugas",
-                        style = KalaMonoMetricStyle.copy(fontSize = 11.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
         }
     }
 }

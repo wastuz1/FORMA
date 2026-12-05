@@ -2,8 +2,13 @@ package com.example.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -22,6 +27,7 @@ import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -33,6 +39,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
@@ -50,60 +57,70 @@ private sealed interface ChecklistRow {
         val isCompleted: Boolean,
         val isHighPriority: Boolean,
     ) : ChecklistRow {
-        override val stableId: Long = ("todo_$id").hashCode().toLong()
+        override val stableId: Long = ("todo_${id}_$isCompleted").hashCode().toLong()
     }
 
     data class HabitRow(
         val item: WidgetHabitItem,
     ) : ChecklistRow {
-        override val stableId: Long = ("habit_${item.habit.id}").hashCode().toLong()
+        override val stableId: Long = ("habit_${item.habit.id}_${item.isCompleted}").hashCode().toLong()
     }
 }
 
 class FormaChecklistWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val stateDefinition = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = WidgetDataProvider.loadSnapshot(context)
-        val palette = WidgetGlassPalettes.resolve(snapshot.glassStyle)
-
-        val rows = buildList<ChecklistRow> {
-            // Show unfinished items first so user sees what still needs doing
-            snapshot.todosToday
-                .filter { !it.isCompleted }
-                .forEach {
-                    add(
-                        ChecklistRow.TodoRow(
-                            id = it.id,
-                            title = it.title,
-                            isCompleted = false,
-                            isHighPriority = it.priority == TodoPriority.HIGH,
-                        )
-                    )
-                }
-            snapshot.scheduledHabits
-                .filter { !it.isCompleted }
-                .forEach { add(ChecklistRow.HabitRow(it)) }
-
-            snapshot.todosToday
-                .filter { it.isCompleted }
-                .forEach {
-                    add(
-                        ChecklistRow.TodoRow(
-                            id = it.id,
-                            title = it.title,
-                            isCompleted = true,
-                            isHighPriority = it.priority == TodoPriority.HIGH,
-                        )
-                    )
-                }
-            snapshot.scheduledHabits
-                .filter { it.isCompleted }
-                .forEach { add(ChecklistRow.HabitRow(it)) }
-        }
+        val initialSnapshot = WidgetDataProvider.loadSnapshot(context)
+        val snapshotFlow = WidgetDataProvider.observeSnapshot(context)
 
         provideContent {
+            val prefs = currentState<Preferences>()
+            @Suppress("UNUSED_VARIABLE")
+            val revision = prefs[FormaWidgetUpdater.KEY_REVISION] ?: 0L
+            val snapshot by snapshotFlow.collectAsState(initial = initialSnapshot)
+            val palette = WidgetGlassPalettes.resolve(snapshot.glassStyle)
+
+            val rows = remember(snapshot.todosToday, snapshot.scheduledHabits) {
+                buildList<ChecklistRow> {
+                    // Pending items at the top
+                    snapshot.todosToday
+                        .filter { !it.isCompleted }
+                        .forEach {
+                            add(
+                                ChecklistRow.TodoRow(
+                                    id = it.id,
+                                    title = it.title,
+                                    isCompleted = false,
+                                    isHighPriority = it.priority == TodoPriority.HIGH,
+                                )
+                            )
+                        }
+                    snapshot.scheduledHabits
+                        .filter { !it.isCompleted }
+                        .forEach { add(ChecklistRow.HabitRow(it)) }
+
+                    // Checked items automatically move to the bottom
+                    snapshot.todosToday
+                        .filter { it.isCompleted }
+                        .forEach {
+                            add(
+                                ChecklistRow.TodoRow(
+                                    id = it.id,
+                                    title = it.title,
+                                    isCompleted = true,
+                                    isHighPriority = it.priority == TodoPriority.HIGH,
+                                )
+                            )
+                        }
+                    snapshot.scheduledHabits
+                        .filter { it.isCompleted }
+                        .forEach { add(ChecklistRow.HabitRow(it)) }
+                }
+            }
+
             ChecklistWidgetContent(
                 snapshot = snapshot,
                 palette = palette,
@@ -247,7 +264,7 @@ class FormaChecklistWidget : GlanceAppWidget() {
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .cornerRadius(14.dp)
-                .background(ImageProvider(palette.rowBgRes))
+                .background(ImageProvider(if (row.isCompleted) palette.rowDoneBgRes else palette.rowBgRes))
                 .clickable(
                     actionRunCallback<ToggleTodoFromWidgetAction>(
                         actionParametersOf(WidgetActionParams.KEY_ITEM_ID to row.id)
@@ -259,14 +276,19 @@ class FormaChecklistWidget : GlanceAppWidget() {
             Box(
                 modifier = GlanceModifier
                     .size(22.dp)
-                    .cornerRadius(7.dp)
-                    .background(if (row.isCompleted) palette.accentSage else palette.checkEmptyBg),
+                    .background(
+                        ImageProvider(
+                            if (row.isCompleted) palette.checkTodoCheckedBgRes
+                            else palette.checkUncheckedBgRes
+                        )
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 if (row.isCompleted) {
                     Image(
                         provider = ImageProvider(R.drawable.ic_widget_check),
                         contentDescription = "Selesai",
+                        colorFilter = ColorFilter.tint(ColorProvider(Color.White)),
                         modifier = GlanceModifier.size(14.dp),
                     )
                 }
@@ -280,17 +302,24 @@ class FormaChecklistWidget : GlanceAppWidget() {
                     style = TextStyle(
                         color = ColorProvider(if (row.isCompleted) palette.textSecondary else palette.textPrimary),
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = if (row.isCompleted) FontWeight.Normal else FontWeight.Medium,
                         textDecoration = if (row.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
                     ),
                     maxLines = 1,
                 )
                 Text(
-                    text = if (row.isHighPriority && !row.isCompleted) "Tugas · Prioritas Penting" else "Tugas harian",
+                    text = when {
+                        row.isCompleted -> "Tugas · Selesai"
+                        row.isHighPriority -> "Tugas · Prioritas Penting"
+                        else -> "Tugas harian"
+                    },
                     style = TextStyle(
                         color = ColorProvider(
-                            if (row.isHighPriority && !row.isCompleted) palette.accentTerracotta
-                            else palette.textSecondary
+                            when {
+                                row.isCompleted -> palette.accentSage
+                                row.isHighPriority -> palette.accentTerracotta
+                                else -> palette.textSecondary
+                            }
                         ),
                         fontSize = 10.sp,
                     ),
@@ -313,7 +342,7 @@ class FormaChecklistWidget : GlanceAppWidget() {
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .cornerRadius(14.dp)
-                .background(ImageProvider(palette.rowBgRes))
+                .background(ImageProvider(if (item.isCompleted) palette.rowDoneBgRes else palette.rowBgRes))
                 .clickable(
                     actionRunCallback<ToggleHabitFromWidgetAction>(
                         actionParametersOf(
@@ -328,14 +357,19 @@ class FormaChecklistWidget : GlanceAppWidget() {
             Box(
                 modifier = GlanceModifier
                     .size(22.dp)
-                    .cornerRadius(11.dp)
-                    .background(if (item.isCompleted) palette.accentTerracotta else palette.checkEmptyBg),
+                    .background(
+                        ImageProvider(
+                            if (item.isCompleted) palette.checkHabitCheckedBgRes
+                            else palette.checkUncheckedBgRes
+                        )
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 if (item.isCompleted) {
                     Image(
                         provider = ImageProvider(R.drawable.ic_widget_check),
                         contentDescription = "Selesai",
+                        colorFilter = ColorFilter.tint(ColorProvider(Color.White)),
                         modifier = GlanceModifier.size(14.dp),
                     )
                 }
@@ -349,54 +383,33 @@ class FormaChecklistWidget : GlanceAppWidget() {
                     style = TextStyle(
                         color = ColorProvider(if (item.isCompleted) palette.textSecondary else palette.textPrimary),
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = if (item.isCompleted) FontWeight.Normal else FontWeight.Medium,
                         textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
                     ),
                     maxLines = 1,
                 )
-                val subtitle = if (habit.isQuantified) {
-                    val unit = if (habit.unitLabel.isNotBlank()) " ${habit.unitLabel}" else ""
-                    "${item.progressValue}/$target$unit · ${item.currentStreak}h"
-                } else {
-                    "${habit.timeOfDay.label} · ${item.currentStreak}h streak"
+                val subtitle = when {
+                    item.isCompleted && habit.isQuantified -> {
+                        val unit = if (habit.unitLabel.isNotBlank()) " ${habit.unitLabel}" else ""
+                        "$target/$target$unit · Selesai"
+                    }
+                    item.isCompleted -> "Selesai · ${item.currentStreak}h streak"
+                    habit.isQuantified -> {
+                        val unit = if (habit.unitLabel.isNotBlank()) " ${habit.unitLabel}" else ""
+                        "${item.progressValue}/$target$unit · Ketuk untuk selesai"
+                    }
+                    else -> "${habit.timeOfDay.label} · ${item.currentStreak}h streak"
                 }
                 Text(
                     text = subtitle,
                     style = TextStyle(
-                        color = ColorProvider(palette.textSecondary),
+                        color = ColorProvider(
+                            if (item.isCompleted) palette.accentSage else palette.textSecondary
+                        ),
                         fontSize = 10.sp,
                     ),
                     maxLines = 1,
                 )
-            }
-
-            if (habit.isQuantified && !item.isCompleted) {
-                Spacer(modifier = GlanceModifier.width(6.dp))
-                Box(
-                    modifier = GlanceModifier
-                        .cornerRadius(10.dp)
-                        .background(ImageProvider(palette.pillBgRes))
-                        .clickable(
-                            actionRunCallback<StepHabitFromWidgetAction>(
-                                actionParametersOf(
-                                    WidgetActionParams.KEY_ITEM_ID to habit.id,
-                                    WidgetActionParams.KEY_DATE_KEY to dateKey,
-                                    WidgetActionParams.KEY_DELTA to 1,
-                                )
-                            )
-                        )
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "+1",
-                        style = TextStyle(
-                            color = ColorProvider(palette.textPrimary),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    )
-                }
             }
         }
     }

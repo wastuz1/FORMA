@@ -27,7 +27,11 @@ class ToggleHabitFromWidgetAction : ActionCallback {
         val dao = KalaDatabase.getInstance(appContext).kalaDao()
         val habit = dao.getHabitById(habitId)?.toDomain() ?: return
         val repo = HabitTrackerRepository(appContext)
-        repo.toggleOrUpdateHabitProgress(habit = habit, dateKey = dateKey)
+        repo.toggleOrUpdateHabitProgress(
+            habit = habit,
+            dateKey = dateKey,
+            notifyWidgets = false,
+        )
         FormaWidgetUpdater.refreshAll(appContext)
         FormaNotificationHelper.cancelSlotNotification(appContext, ReminderSlot.NIGHT_RECAP)
     }
@@ -49,7 +53,12 @@ class StepHabitFromWidgetAction : ActionCallback {
         val current = existingLog?.progressValue ?: 0
         val next = (current + delta).coerceIn(0, maxOf(habit.targetValue * 3, 100))
         val repo = HabitTrackerRepository(appContext)
-        repo.toggleOrUpdateHabitProgress(habit = habit, dateKey = dateKey, newProgress = next)
+        repo.toggleOrUpdateHabitProgress(
+            habit = habit,
+            dateKey = dateKey,
+            newProgress = next,
+            notifyWidgets = false,
+        )
         FormaWidgetUpdater.refreshAll(appContext)
     }
 }
@@ -63,7 +72,7 @@ class ToggleTodoFromWidgetAction : ActionCallback {
         val todoId = parameters[WidgetActionParams.KEY_ITEM_ID] ?: return
         val appContext = context.applicationContext
         val repo = HabitTrackerRepository(appContext)
-        repo.toggleTodoCompleted(todoId)
+        repo.toggleTodoCompleted(todoId, notifyWidgets = false)
         FormaWidgetUpdater.refreshAll(appContext)
         FormaNotificationHelper.cancelSlotNotification(appContext, ReminderSlot.NIGHT_RECAP)
     }

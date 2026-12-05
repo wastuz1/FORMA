@@ -341,6 +341,7 @@ class HabitTrackerRepository(
         dateKey: String,
         newProgress: Int? = null,
         note: String? = null,
+        notifyWidgets: Boolean = true,
     ) {
         val logId = "${habit.id}_$dateKey"
         val existing = dao.getHabitLogById(logId)
@@ -364,7 +365,7 @@ class HabitTrackerRepository(
             remoteKnown = existing?.remoteKnown ?: false,
         )
         dao.upsertHabitLog(entity)
-        notifyWidgetsChanged()
+        if (notifyWidgets) notifyWidgetsChanged()
         triggerBackgroundPushIfSignedIn()
     }
 
@@ -409,7 +410,7 @@ class HabitTrackerRepository(
         triggerBackgroundPushIfSignedIn()
     }
 
-    suspend fun toggleTodoCompleted(todoId: String) {
+    suspend fun toggleTodoCompleted(todoId: String, notifyWidgets: Boolean = true) {
         val existing = dao.getTodoById(todoId) ?: return
         val now = System.currentTimeMillis()
         val nextCompleted = !existing.isCompleted
@@ -421,7 +422,7 @@ class HabitTrackerRepository(
                 pendingSync = true,
             )
         )
-        notifyWidgetsChanged()
+        if (notifyWidgets) notifyWidgetsChanged()
         triggerBackgroundPushIfSignedIn()
     }
 

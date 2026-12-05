@@ -2,8 +2,12 @@ package com.example.widgets
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -22,6 +26,7 @@ import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -33,8 +38,10 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
+import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.example.R
@@ -46,15 +53,22 @@ import kotlinx.coroutines.launch
 class FormaFocusWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val stateDefinition = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = runCatching {
             GlanceAppWidgetManager(context).getAppWidgetId(id)
         }.getOrNull()
-        val snapshot = WidgetDataProvider.loadSnapshot(context, appWidgetId = appWidgetId)
-        val palette = WidgetGlassPalettes.resolve(snapshot.glassStyle)
+        val initialSnapshot = WidgetDataProvider.loadSnapshot(context, appWidgetId = appWidgetId)
+        val snapshotFlow = WidgetDataProvider.observeSnapshot(context, appWidgetId = appWidgetId)
 
         provideContent {
+            val prefs = currentState<Preferences>()
+            @Suppress("UNUSED_VARIABLE")
+            val revision = prefs[FormaWidgetUpdater.KEY_REVISION] ?: 0L
+            val snapshot by snapshotFlow.collectAsState(initial = initialSnapshot)
+            val palette = WidgetGlassPalettes.resolve(snapshot.glassStyle)
+
             FocusWidgetContent(
                 snapshot = snapshot,
                 palette = palette,
@@ -170,62 +184,35 @@ class FormaFocusWidget : GlanceAppWidget() {
                     }
 
                     Row(
-                        modifier = GlanceModifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Vertical.CenterVertically,
-                    ) {
-                        val actionModifier = if (habit.isQuantified && !focus.isCompleted) {
-                            GlanceModifier.clickable(
-                                actionRunCallback<StepHabitFromWidgetAction>(
-                                    actionParametersOf(
-                                        WidgetActionParams.KEY_ITEM_ID to habit.id,
-                                        WidgetActionParams.KEY_DATE_KEY to snapshot.todayKey,
-                                        WidgetActionParams.KEY_DELTA to 1,
-                                    )
-                                )
-                            )
-                        } else {
-                            GlanceModifier.clickable(
+                        modifier = GlanceModifier
+                            .fillMaxWidth()
+                            .clickable(
                                 actionRunCallback<ToggleHabitFromWidgetAction>(
                                     actionParametersOf(
                                         WidgetActionParams.KEY_ITEM_ID to habit.id,
                                         WidgetActionParams.KEY_DATE_KEY to snapshot.todayKey,
                                     )
                                 )
-                            )
-                        }
-
+                            ),
+                        verticalAlignment = Alignment.Vertical.CenterVertically,
+                    ) {
                         Box(
                             modifier = GlanceModifier
-                                .size(34.dp)
-                                .cornerRadius(17.dp)
+                                .size(32.dp)
                                 .background(
-                                    if (focus.isCompleted) palette.accentSage
-                                    else palette.checkEmptyBg
-                                )
-                                .then(actionModifier),
+                                    ImageProvider(
+                                        if (focus.isCompleted) palette.checkTodoCheckedBgRes
+                                        else palette.checkUncheckedBgRes
+                                    )
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (focus.isCompleted) {
                                 Image(
                                     provider = ImageProvider(R.drawable.ic_widget_check),
                                     contentDescription = "Selesai",
+                                    colorFilter = ColorFilter.tint(ColorProvider(Color.White)),
                                     modifier = GlanceModifier.size(18.dp),
-                                )
-                            } else if (habit.isQuantified) {
-                                Text(
-                                    text = "+1",
-                                    style = TextStyle(
-                                        color = ColorProvider(palette.textPrimary),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                )
-                            } else {
-                                Image(
-                                    provider = ImageProvider(R.drawable.ic_widget_check),
-                                    contentDescription = "Tandai selesai",
-                                    colorFilter = ColorFilter.tint(ColorProvider(palette.textSecondary)),
-                                    modifier = GlanceModifier.size(16.dp),
                                 )
                             }
                         }
@@ -236,18 +223,30 @@ class FormaFocusWidget : GlanceAppWidget() {
                             Text(
                                 text = habit.title,
                                 style = TextStyle(
-                                    color = ColorProvider(palette.textPrimary),
+                                    color = ColorProvider(
+                                        if (focus.isCompleted) palette.textSecondary else palette.textPrimary
+                                    ),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
+                                    textDecoration = if (focus.isCompleted) {
+                                        TextDecoration.LineThrough
+                                    } else {
+                                        TextDecoration.None
+                                    },
                                 ),
                                 maxLines = 1,
                             )
-                            val sub = if (habit.isQuantified) {
-                                val unit = if (habit.unitLabel.isNotBlank()) " ${habit.unitLabel}" else ""
-                                "${focus.progressValue}/$target$unit · ${focus.currentStreak}h"
-                            } else {
-                                if (focus.isCompleted) "Tuntas · ${focus.currentStreak}h"
-                                else "Belum · ${focus.currentStreak}h streak"
+                            val sub = when {
+                                focus.isCompleted && habit.isQuantified -> {
+                                    val unit = if (habit.unitLabel.isNotBlank()) " ${habit.unitLabel}" else ""
+                                    "$target/$target$unit · Tuntas"
+                                }
+                                focus.isCompleted -> "Tuntas · ${focus.currentStreak}h streak"
+                                habit.isQuantified -> {
+                                    val unit = if (habit.unitLabel.isNotBlank()) " ${habit.unitLabel}" else ""
+                                    "${focus.progressValue}/$target$unit · ${focus.currentStreak}h"
+                                }
+                                else -> "Belum · ${focus.currentStreak}h streak"
                             }
                             Text(
                                 text = sub,
